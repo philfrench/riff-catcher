@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Riff Catcher</title>
+<meta name="claude:search" content="Riff Catcher is a two-layer phone recorder for song ideas: a rhythm part and a lead over it. It names the chords and key, shows chord shapes, writes a rough guitar tab and saves WAVs, tab and notes to Google Drive. Separate screens hold a guitar tuner with a headstock, a metronome with tap tempo, and the list of ideas. Calm charcoal look with one soft green accent. Also a looper, multitrack voice memo or songwriting sketchpad.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="fonts.css">
+<style>
+:root{--bg:#17181a;--ink:#f1f2f2;--dim:#a0a5aa;--panel:#212326;--soft:#2c2f33;--line:#33363a;--go:#6fd3a4;--r:#6fd3a4;--l:#dfe2e6;--rec:#e8584f}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;color-scheme:dark;background:var(--bg);color:var(--ink);font:400 16px/1.45 Figtree,system-ui,sans-serif;overflow-x:clip}
+main{max-width:560px;margin:auto;padding:max(14px,env(safe-area-inset-top)) 18px calc(96px + env(safe-area-inset-bottom))}
+.view{display:grid;gap:16px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{min-height:44px;border:0;border-radius:22px;background:var(--soft);padding:0 18px;font-weight:500;cursor:pointer;touch-action:manipulation}
+button:disabled{opacity:.35}
+svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+input,select,textarea{font-size:16px;background:var(--soft);border:0;border-radius:14px;min-height:46px;padding:10px 14px;width:100%}
+textarea{display:block;background:var(--panel);border-radius:18px;padding:14px 16px}
+::placeholder{color:var(--dim)}
+:focus-visible{outline:2px solid var(--go);outline-offset:2px}
+[hidden]{display:none!important}
+dialog{border:0;border-radius:24px;background:var(--panel);color:var(--ink);width:min(440px,calc(100vw - 28px));max-height:88dvh;overflow:auto;padding:20px}
+dialog::backdrop{background:#000a}
+h1,h2{margin:0;font-weight:600;font-size:22px;line-height:1.2}h2{font-size:18px}
+label{display:grid;gap:6px;color:var(--dim);font-size:14px}label select{color:var(--ink)}
+.row{display:flex;gap:8px;align-items:center}.row>.g{flex:1}
+.top{justify-content:space-between}
+p{margin:0 0 12px}small{font-size:14px;color:var(--dim)}
+.go{background:var(--go);color:#0f1f18;font-weight:600}
+.card{background:var(--panel);border-radius:18px;padding:16px}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--panel);border-radius:24px;padding:4px}
+.seg button{background:none;color:var(--dim);border-radius:20px}
+.seg button[aria-pressed=true],.seg button.on{background:var(--soft);color:var(--ink)}
+a{color:var(--go)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body><main>
+<style>#upd{display:flex;align-items:center;gap:12px;margin-bottom:16px;padding:10px 10px 10px 16px}#upd span{flex:1}#ver{text-align:center;color:var(--dim);font-size:14px}#ver button{margin-left:8px}</style>
+<div id="upd" class="card" hidden><span id="updT" role="status"></span><button id="bUpd" class="go">Update</button></div>
+<style>#warn p{margin:0}#warn{margin-bottom:16px}#warn button{margin-top:12px}</style>
+<div id="warn" class="card" hidden><p id="warnT"></p><button id="bLink" hidden>Copy link</button></div>
+
+<style>
+#name{background:none;font-size:22px;font-weight:600;padding:0;border-radius:4px}
+#chips{display:flex;flex-wrap:wrap;gap:8px}
+#chips>*{background:var(--panel);border-radius:22px;min-height:44px;padding:0 14px;display:flex;align-items:center;gap:7px;font-size:15px;font-weight:500}
+#chips small{font-weight:400}#facts:empty{display:none}
+#deck{background:var(--panel);border-radius:20px;overflow:hidden}
+#scroll{overflow-x:auto;position:relative;overscroll-behavior-x:contain}
+#tl{position:relative;min-width:100%}
+#ch{height:56px;position:relative}
+#ch button{position:absolute;top:8px;height:42px;min-height:0;padding:0 0 0 9px;border-radius:10px;font-size:17px;font-weight:600;line-height:1.05;text-align:left;overflow:hidden;white-space:nowrap}
+#ch button.now{background:var(--go);color:#0f1f18}
+#ch button i{display:block;font:400 13px/1.1 Figtree,sans-serif}
+#ch span{position:sticky;left:16px;display:inline-block;line-height:58px;color:var(--dim)}
+.lane{height:84px;position:relative}
+.lane canvas{position:absolute;inset:0;height:100%;width:100%}
+.lane span{position:sticky;left:16px;display:inline-block;font-size:14px;font-weight:500}
+#ph{position:absolute;top:56px;bottom:0;width:2px;border-radius:1px;background:var(--rec);left:0;pointer-events:none}
+.pin{position:absolute;top:56px;bottom:0;border-left:1.5px dashed var(--dim);pointer-events:none}
+#clock{text-align:center;font-size:52px;font-weight:300;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.01em;margin-top:4px}
+#tp{display:grid;grid-template-columns:1fr 1fr 92px 1fr 1fr;align-items:center;justify-items:center}
+#tp button:not(#bRec){background:none;padding:0;min-width:56px;min-height:56px;display:grid;justify-items:center;align-content:center;gap:3px;font-size:13px;font-weight:400;color:var(--dim);border-radius:16px}
+#tp svg{width:26px;height:26px;color:var(--ink)}
+#tp .on,#tp .on svg{color:var(--go)!important}
+#bRec{width:84px;height:84px;border-radius:50%;padding:0;background:none;border:3px solid #5a5e63;display:grid;place-items:center}
+#bRec::before{content:"";width:62px;height:62px;border-radius:50%;background:var(--rec);transition:.18s}
+#bRec.live{border-color:var(--rec)}#bRec.live::before{width:30px;height:30px;border-radius:8px}
+#lev{height:3px;border-radius:2px;background:var(--panel);overflow:hidden}#lev i{display:block;height:100%;background:var(--go);clip-path:inset(0 100% 0 0)}
+#msg{text-align:center;color:var(--dim);font-size:15px;min-height:22px}
+#shapes{display:flex;gap:10px;overflow-x:auto;margin:0 -18px;padding:0 18px;scrollbar-width:none}
+.shape{flex:none;width:118px;background:var(--panel);border-radius:18px;padding:12px 10px 8px;text-align:center;font-weight:600;font-size:18px}
+.shape svg{display:block;width:98px;height:104px;margin-top:4px}.shape.now{background:#24463a}
+#tab{margin:0;font:400 13px/1.35 ui-monospace,"Roboto Mono",Menlo,monospace;overflow:auto;max-height:330px;white-space:pre;color:#d4d8db}
+#tabH{justify-content:space-between;margin-bottom:10px}
+#mix{display:grid;gap:10px}#mix .row b{width:62px;font-weight:500}#mix button{padding:0 14px}
+input[type=range]{padding:0;accent-color:var(--go);background:none;flex:1}
+#bSave{min-height:54px;border-radius:27px;width:100%;font-size:17px}
+#saveMsg{text-align:center;font-size:15px;color:var(--dim);margin-top:8px}#saveMsg button{margin-top:8px}
+</style>
+<section class="view" id="vRecord">
+ <div class="row"><input id="name" class="g" aria-label="Idea name" maxlength="80"><button id="bNew">New</button></div>
+ <div id="chips"><button id="bTun"></button><button id="bTempo"></button><div id="facts"></div></div>
+ <div id="deck"><div id="scroll"><div id="tl"><div id="ch"></div><div class="lane" id="lane0"><canvas></canvas><span></span></div><div class="lane" id="lane1"><canvas></canvas><span></span></div><div id="pins"></div><div id="ph"></div></div></div></div>
+ <div class="seg" id="arm" role="group" aria-label="Which layer to record"><button data-i="0"></button><button data-i="1"></button></div>
+ <div id="clock">0:00.0</div>
+ <div id="tp"><button id="bStart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M19 5.5v13L9 12z"/></svg>Start</button><button id="bPlay"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="pIcon" d="M7 4.5v15L19.5 12z"/></svg><span>Play</span></button><button id="bRec" aria-label="Record"></button><button id="bLoop" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a6 6 0 0 1 6-6h9M16 3l3 3-3 3M20 12a6 6 0 0 1-6 6H5M8 21l-3-3 3-3"/></svg>Loop</button><button id="bMark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 4h11v16L12 15.8 6.5 20z"/></svg>Mark</button></div>
+ <div id="lev" aria-hidden="true"><i></i></div>
+ <div id="msg" role="status"></div>
+ <button id="bUndo" hidden>Bring back the last take</button>
+ <div id="shapes" aria-label="Chord shapes"></div>
+ <div class="card" id="tabCard"><div class="row" id="tabH"><h2 id="tabT">Tab</h2><button id="bCopy">Copy</button></div><pre id="tab" tabindex="0"></pre></div>
+ <div id="mix" class="card"></div>
+ <textarea id="notes" rows="3" aria-label="Notes and lyrics" placeholder="Notes, lyrics, what it's for"></textarea>
+ <div id="save"><button id="bSave" class="go">Save to Drive</button><div id="saveMsg" role="status"></div></div>
+</section>
+
+<style>
+#meter{position:relative;text-align:center;height:186px}
+#meter svg{width:300px;max-width:100%;height:150px;color:#5d6267}
+#ndl{stroke:var(--ink);stroke-width:3;transition:transform .09s linear;transform-origin:150px 140px}
+#dNote{position:absolute;left:0;right:0;top:66px;font-size:64px;font-weight:600;line-height:1}
+#dTxt{position:absolute;left:0;right:0;top:140px;color:var(--dim)}
+#meter.good #dNote,#meter.good #dTxt{color:var(--go)}#meter.good #ndl{stroke:var(--go)}
+#head{display:grid;grid-template-columns:56px 200px 56px;justify-content:center;align-items:start;gap:6px}
+#head>div{display:grid;gap:6px;padding-top:32px}
+#head button{width:44px;height:44px;padding:0;border-radius:50%;margin:auto;font-weight:600}
+#head button.on{background:var(--go);color:#0f1f18}
+#head>svg{width:200px;height:230px}
+.st{stroke:#c9cdd1;stroke-width:1.4}.st.on{stroke:var(--go);stroke-width:2.6}
+#heard{display:flex;justify-content:center;gap:6px;min-height:44px;align-items:center;color:var(--dim);font-size:15px}#heard button{padding:0;width:44px}
+#heard:empty{display:none}
+#insts{display:grid;gap:10px}#insts .row b{width:70px;font-weight:500}#insts .seg{flex:1;background:var(--bg)}
+</style>
+<section class="view" id="vTuner" hidden>
+ <h1>Tuner</h1>
+ <div id="gtr" class="view">
+  <div id="meter"><svg viewBox="0 0 300 150" aria-hidden="true"><path d="M54.7 85.0L39.1 76.0" stroke-width="1.5"/><path d="M54.5 70.6L46.4 64.8" stroke-width="1.5"/><path d="M62.3 61.0L54.9 54.4" stroke-width="1.5"/><path d="M71.0 52.3L64.4 44.9" stroke-width="1.5"/><path d="M80.6 44.5L74.8 36.4" stroke-width="1.5"/><path d="M95.0 44.7L86.0 29.1" stroke-width="1.5"/><path d="M102.0 32.2L97.9 23.1" stroke-width="1.5"/><path d="M113.5 27.8L110.4 18.3" stroke-width="1.5"/><path d="M125.5 24.6L123.4 14.8" stroke-width="1.5"/><path d="M137.7 22.6L136.6 12.7" stroke-width="1.5"/><path d="M150.0 30.0L150.0 12.0" stroke-width="2.5"/><path d="M162.3 22.6L163.4 12.7" stroke-width="1.5"/><path d="M174.5 24.6L176.6 14.8" stroke-width="1.5"/><path d="M186.5 27.8L189.6 18.3" stroke-width="1.5"/><path d="M198.0 32.2L202.1 23.1" stroke-width="1.5"/><path d="M205.0 44.7L214.0 29.1" stroke-width="1.5"/><path d="M219.4 44.5L225.2 36.4" stroke-width="1.5"/><path d="M229.0 52.3L235.6 44.9" stroke-width="1.5"/><path d="M237.7 61.0L245.1 54.4" stroke-width="1.5"/><path d="M245.5 70.6L253.6 64.8" stroke-width="1.5"/><path d="M245.3 85.0L260.9 76.0" stroke-width="1.5"/><path id="ndl" d="M150 40V16"/></svg><div id="dNote">–</div><div id="dTxt">Pluck each open string once</div></div>
+  <button id="bListen" class="go">Listen for my tuning</button>
+  <div id="heard"></div>
+  <div id="head"><div data-side="0"></div><svg viewBox="0 0 220 262" aria-hidden="true"><defs><linearGradient id="wd" x1="0" x2="1"><stop stop-color="#5b3d2a"/><stop offset=".5" stop-color="#7d5638"/><stop offset="1" stop-color="#553826"/></linearGradient></defs><path d="M56 28Q84 40 110 22Q136 40 164 28L154 186Q150 212 138 222V262H82V222Q70 212 66 186Z" fill="url(#wd)" stroke="none"/><path d="M82 218h56v8H82z" fill="#e6e0d2" stroke="none"/><path d="M82 160H36" stroke="#8b8f94" stroke-width="5"/><rect x="20" y="149" width="20" height="22" rx="9" fill="#d8d3c6"/><circle cx="82" cy="160" r="9" fill="#aeb2b7"/><circle cx="82" cy="160" r="4.5" fill="#5d6166"/><path d="M82 110H36" stroke="#8b8f94" stroke-width="5"/><rect x="20" y="99" width="20" height="22" rx="9" fill="#d8d3c6"/><circle cx="82" cy="110" r="9" fill="#aeb2b7"/><circle cx="82" cy="110" r="4.5" fill="#5d6166"/><path d="M82 60H36" stroke="#8b8f94" stroke-width="5"/><rect x="20" y="49" width="20" height="22" rx="9" fill="#d8d3c6"/><circle cx="82" cy="60" r="9" fill="#aeb2b7"/><circle cx="82" cy="60" r="4.5" fill="#5d6166"/><path d="M138 60H184" stroke="#8b8f94" stroke-width="5"/><rect x="180" y="49" width="20" height="22" rx="9" fill="#d8d3c6"/><circle cx="138" cy="60" r="9" fill="#aeb2b7"/><circle cx="138" cy="60" r="4.5" fill="#5d6166"/><path d="M138 110H184" stroke="#8b8f94" stroke-width="5"/><rect x="180" y="99" width="20" height="22" rx="9" fill="#d8d3c6"/><circle cx="138" cy="110" r="9" fill="#aeb2b7"/><circle cx="138" cy="110" r="4.5" fill="#5d6166"/><path d="M138 160H184" stroke="#8b8f94" stroke-width="5"/><rect x="180" y="149" width="20" height="22" rx="9" fill="#d8d3c6"/><circle cx="138" cy="160" r="9" fill="#aeb2b7"/><circle cx="138" cy="160" r="4.5" fill="#5d6166"/><path class="st" id="hs0" d="M82 160L88 222V262"/><path class="st" id="hs1" d="M82 110L97 222V262"/><path class="st" id="hs2" d="M82 60L105 222V262"/><path class="st" id="hs3" d="M138 60L115 222V262"/><path class="st" id="hs4" d="M138 110L123 222V262"/><path class="st" id="hs5" d="M138 160L132 222V262"/></svg><div data-side="1"></div></div>
+  <div class="row"><label class="g">Tuning<select id="sTun"></select></label><label style="width:112px">Capo<select id="sCapo"></select></label></div>
+ </div>
+ <div class="card" id="insts"><h2>What I'm playing</h2><div class="row"><b>Rhythm</b><div class="seg"><button data-l="0" data-v="Guitar">Guitar</button><button data-l="0" data-v="Piano">Piano</button></div></div><div class="row"><b>Lead</b><div class="seg"><button data-l="1" data-v="Guitar">Guitar</button><button data-l="1" data-v="Piano">Piano</button></div></div></div>
+</section>
+
+<style>
+#dial{position:relative;width:min(270px,76vw);aspect-ratio:1;margin:6px auto}
+#dial svg{width:100%;height:100%;transform:rotate(-90deg)}
+#ring circle{stroke:var(--soft);stroke-width:7;transition:stroke .08s}#ring .on{stroke:var(--go)}
+#bTap{position:absolute;inset:13%;height:auto;border-radius:50%;background:var(--panel);color:var(--dim);display:grid;align-content:center;justify-items:center}
+#bTap b{font-size:68px;font-weight:300;color:var(--ink);line-height:1;font-variant-numeric:tabular-nums}
+#iBpm{width:96px;text-align:center}
+#bMet{justify-self:center;width:72px;height:72px;border-radius:50%;padding:0}#bMet svg{width:30px;height:30px;stroke:none;fill:currentColor}
+</style>
+<section class="view" id="vTempo" hidden>
+ <h1>Metronome</h1>
+ <div id="dial"><svg viewBox="0 0 200 200" id="ring" aria-hidden="true"></svg><button id="bTap" aria-label="Tap the tempo"><b id="bpmN">90</b>Tap</button></div>
+ <div class="row"><button id="bDn" aria-label="Slower">−</button><input type="range" id="rBpm" min="40" max="240" aria-label="Tempo"><button id="bUp" aria-label="Faster">+</button></div>
+ <button id="bMet" class="go" aria-label="Start metronome"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="mIcon" d="M8 5v14l11-7z"/></svg></button>
+ <div class="card view"><div class="row"><label class="g">Exact bpm<input id="iBpm" type="number" inputmode="numeric" min="40" max="240" style="width:100%;color:var(--ink)"></label><label class="g">Beats in a bar<select id="sBeats"><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>7</option></select></label></div>
+ <label>When I record<select id="sClick"><option value="off">No click</option><option value="count">Count me in for one bar</option><option value="on">Count in, then keep clicking</option></select></label>
+ <small>If the click keeps going, wear headphones so the mic doesn't pick it up.</small></div>
+</section>
+
+<style>.idea{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px;padding:6px 0;border-bottom:1px solid var(--line)}.idea:last-child{border:0}.idea>button{background:none;padding:6px 0;border-radius:8px}.idea>button:first-child{text-align:left;line-height:1.35}.idea>button:last-child{color:var(--dim);font-size:15px;padding-left:12px}.idea small{display:block;font-weight:400}</style>
+<section class="view" id="vIdeas" hidden><h1>Ideas</h1><input id="find" placeholder="Search name, chord or tuning" aria-label="Search ideas"><div id="list"></div><div id="ver" hidden><span id="verT"></span><button id="bChk">Check for updates</button></div></section>
+</main>
+
+<style>
+nav{position:fixed;inset:auto 0 0;background:#1c1d20;border-top:1px solid var(--line);display:flex;justify-content:center;padding:6px 8px calc(6px + env(safe-area-inset-bottom));z-index:5}
+nav button{flex:0 1 130px;background:none;padding:4px 0;min-height:52px;display:grid;justify-items:center;gap:2px;font-size:13px;color:var(--dim);border-radius:12px}
+nav svg{width:24px;height:24px}nav [aria-current=true]{color:var(--go)}
+</style>
+<nav aria-label="Screens"><button data-v="Record"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>Record</button><button data-v="Tuner"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3v7a4 4 0 0 0 8 0V3M12 14v7"/></svg>Tuner</button><button data-v="Tempo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6l3.5 18h-13zM12 16l5.5-9M6.6 16h10.8"/></svg>Metronome</button><button data-v="Ideas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Ideas</button></nav>
+
+<dialog id="dSync" aria-label="Layer timing"><div class="row top" style="margin-bottom:14px"><h2>Line up the layers</h2><button data-x>Done</button></div>
+<p>Phones add a small delay. Set it once and your lead will sit where you played it.</p>
+<p>Turn the volume up. With wired headphones, hold an earpiece against the phone's mic.</p>
+<button id="bSync" class="go" style="width:100%;margin-bottom:4px">Play clicks and measure</button><p id="syncT" role="status" style="margin-top:10px"></p>
+<label>Microphone<select id="sMic"><option value="">Phone default</option></select></label>
+<label class="row" style="display:flex"><input type="checkbox" id="cAuto" style="width:24px;min-height:24px"><span>Save to Drive by itself when I start a new idea</span></label></dialog>
+
+<dialog id="dCh" aria-label="Edit chord"><div class="row top" style="margin-bottom:14px"><h2>Fix this chord</h2><button data-x>Close</button></div>
+<input id="iCh" aria-label="Chord name" autocapitalize="off" autocomplete="off" style="font-size:28px;font-weight:700;margin-bottom:8px"><div class="row"><button id="bChOk" class="go g">Save chord</button><button id="bChDel" class="g">Remove</button></div><p id="chT" style="margin-top:8px"></p></dialog>
+
+<script src="analysis.js"></script>
+<script>
+{
+const $ = i => document.getElementById(i), R = window.Riff, SR = 48000, MAX = 600, L = ['Rhythm', 'Lead'];
+const N = window.RiffNative; // set only inside the Android app
+const PAGE = 'https://claude.ai/artifact/5hSBaJ7JWch6ok3mYtsW2y';
+const ls = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem('riff.' + k)); localStorage.setItem('riff.' + k, JSON.stringify(v)); } catch { return null; } };
+const el = (t, p = {}, ...c) => { const e = Object.assign(document.createElement(t), p); e.append(...c); return e; };
+const say = t => $('msg').textContent = t, fmt = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
+const rest = () => new Promise(r => setTimeout(r));
+
+/* ---------- storage on the phone ---------- */
+let dbp; const db = () => dbp ??= new Promise((ok, no) => { const q = indexedDB.open('riff', 1); q.onupgradeneeded = () => { q.result.createObjectStore('ideas', { keyPath: 'id' }); q.result.createObjectStore('audio'); }; q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
+const tx = async (st, mode, f) => { const d = await db(); return new Promise((ok, no) => { const t = d.transaction(st, mode), r = f(t.objectStore(st)); t.oncomplete = () => ok(r?.result); t.onerror = t.onabort = () => no(t.error); }); };
+const fail = () => say("Couldn't store this on the phone. Save it to Drive before you close Riff Catcher.");
+
+let idea, undo = null, arm = 0, pos = 0, playing = null, rec = null, loop = false, busy = false;
+const fresh = () => { const d = new Date(), p = ls('prefs') || {}; return { id: 'i' + d.getTime(), created: d.getTime(), name: `Idea ${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} ${d.toTimeString().slice(0, 5).replace(':', '.')}`, inst: 'Guitar', instL: 'Guitar', tuning: 'Standard', strings: [40,45,50,55,59,64], shift: 0, cents: 0, capo: 0, bpm: 90, beats: 4, click: 'off', ...p, clicked: false, notes: '', marks: [], layers: [null, null], chords: [], key: null, drive: {} }; };
+const meta = () => ({ ...idea, layers: idea.layers.map(l => l && { ...l, data: undefined, buf: undefined, pk: undefined }) });
+let st; const keep = () => { clearTimeout(st); st = setTimeout(() => flushMeta(), 300); };
+const flushMeta = () => { clearTimeout(st); if (idea.layers.some(Boolean) || idea.notes) return tx('ideas', 'readwrite', s => s.put(meta())).catch(fail); };
+const prefs = () => { ls('prefs', { inst: idea.inst, instL: ig(idea, 1) ? 'Guitar' : 'Piano', tuning: idea.tuning, strings: idea.strings, shift: idea.shift, cents: idea.cents, capo: idea.capo, bpm: idea.bpm, beats: idea.beats, click: idea.click }); touch(); };
+const touch = () => { idea.rev = (idea.rev || 0) + 1; keep(); draw(); };
+async function load(id) {
+  const m = await tx('ideas', 'readonly', s => s.get(id)); if (!m) return false;
+  for (let i = 0; i < 2; i++) if (m.layers[i]) { const d = await tx('audio', 'readonly', s => s.get(id + ':' + i)); if (d) prep(m.layers[i], d); else m.layers[i] = null; }
+  idea = m; pos = 0; undo = null; arm = idea.layers[0] && !idea.layers[1] ? 1 : 0; ls('cur', id); $('saveMsg').textContent = ''; draw(); for (const i of [0, 1]) if (m.layers[i] && !m.layers[i].tab) retab(m, i); return true;
+}
+function prep(l, data) { l.data = data; const n = Math.ceil(data.length / 480), p = l.pk = new Float32Array(n); let m = 0; for (let i = 0; i < n; i++) { let v = 0; for (let j = i * 480, e = Math.min(j + 480, data.length); j < e; j++) { const a = Math.abs(data[j]); if (a > v) v = a; } p[i] = v; if (v > m) m = v; } l.gain = m > .0005 ? Math.min(.708 / m, 60) : 1; l.peak = m; return l; }
+const len = l => l ? Math.max(0, l.data.length / SR - l.sh) : 0, dur = () => Math.max(len(idea.layers[0]), len(idea.layers[1]));
+
+/* ---------- sound ---------- */
+const ig = (x, i) => (i ? x.instL ?? x.inst : x.inst) === 'Guitar', anyG = x => ig(x, 0) || ig(x, 1);
+let ac, stream, mic, level = 0;
+const audio = async () => { ac ??= new AudioContext({ sampleRate: SR, latencyHint: 'interactive' }); if (ac.state !== 'running') await ac.resume(); return ac; };
+const NODE = `registerProcessor('cap',class extends AudioWorkletProcessor{constructor(){super();this.b=new Float32Array(1024);this.n=0}process(i){const c=i[0][0];if(c){if(!this.n)this.f=currentFrame;this.b.set(c,this.n);this.n+=c.length;if(this.n>=1024){this.port.postMessage({f:this.f,d:this.b});this.b=new Float32Array(1024);this.n=0}}return true}})`;
+let nodeOk;
+async function openMic(onData) {
+  if (!navigator.mediaDevices?.getUserMedia) throw { name: 'NotAllowedError' };
+  const id = ls('mic'), want = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 };
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: id ? { ...want, deviceId: { exact: id } } : want }); }
+  catch (e) { if (!id || e.name === 'NotAllowedError') throw e; ls('mic', ''); stream = await navigator.mediaDevices.getUserMedia({ audio: want }); }
+  await audio(); const src = ac.createMediaStreamSource(stream), z = ac.createGain(); z.gain.value = 0; z.connect(ac.destination); let n;
+  if (nodeOk === undefined) try { await ac.audioWorklet.addModule(URL.createObjectURL(new Blob([NODE], { type: 'text/javascript' }))); nodeOk = true; } catch { nodeOk = false; }
+  if (nodeOk) { n = new AudioWorkletNode(ac, 'cap', { channelCount: 1, channelCountMode: 'explicit' }); n.port.onmessage = e => onData(e.data.f, e.data.d); }
+  else { n = ac.createScriptProcessor(4096, 1, 1); n.onaudioprocess = e => onData(Math.round(e.playbackTime * SR) - 8192, e.inputBuffer.getChannelData(0).slice()); }
+  src.connect(n); n.connect(z); mic = { src, n, z }; listMics();
+  $('warn').hidden = true;
+}
+function closeMic() { stream?.getTracks().forEach(t => t.stop()); if (mic) { mic.src.disconnect(); mic.n.disconnect(); mic.z.disconnect(); } stream = mic = null; }
+async function listMics() { try { const d = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput' && d.deviceId && d.deviceId !== 'default'); $('sMic').replaceChildren(el('option', { value: '', textContent: 'Phone default' }), ...d.map(x => el('option', { value: x.deviceId, textContent: x.label || 'Microphone', selected: x.deviceId === ls('mic') }))); } catch {} }
+function micError(e) {
+  closeMic();
+  if (e?.name === 'NotFoundError') return say('No microphone found.');
+  if (e?.name !== 'NotAllowedError') return say("The microphone didn't start. Close other apps using it, then try again.");
+  noMic();
+}
+function noMic() { if (N) { $('warnT').textContent = 'Riff Catcher needs the microphone. Allow it in your phone settings, then tap Record again.'; $('bLink').textContent = 'Open settings'; $('bLink').hidden = false; $('warn').hidden = false; return; } $('warnT').textContent = "The microphone isn't available here. The Claude app blocks it, so paste this page's link into Chrome and open it there. Already in Chrome? Allow the microphone for claude.ai, then tap Record again."; $('bLink').hidden = !PAGE.startsWith('https'); $('warn').hidden = false; }
+const lat = () => (ls('lat') ?? Math.round(((ac?.outputLatency || ac?.baseLatency || .04) + .03) * 1000)) / 1000;
+function beep(t, hi, out = ac.destination) { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = hi ? 1600 : 1000; g.gain.setValueAtTime(.5, t); g.gain.exponentialRampToValueAtTime(.001, t + .05); o.connect(g).connect(out); o.start(t); o.stop(t + .06); return o; }
+function sources(t0, from, skip = -1) {
+  const out = [];
+  idea.layers.forEach((l, i) => { if (!l || i === skip) return;
+    if (!l.buf) { l.buf = ac.createBuffer(1, l.data.length, SR); l.buf.copyToChannel(l.data, 0); }
+    const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = l.buf; g.gain.value = l.mute ? 0 : l.vol * l.gain; s.connect(g).connect(ac.destination);
+    const o = from + l.sh; if (o < l.buf.duration) { s.start(t0 + Math.max(0, -o), Math.max(0, o)); out.push({ s, g, i }); } });
+  return out;
+}
+const setGains = () => (rec?.src || playing?.src || []).forEach(({ g, i }) => { const l = idea.layers[i]; if (l) g.gain.value = l.mute ? 0 : l.vol * l.gain; });
+async function play(from = pos) {
+  if (rec || !dur()) return; await audio(); stop(); if (from >= dur() - .05) from = 0;
+  const t0 = ac.currentTime + .06; playing = { t0, from, src: sources(t0, from) }; playUI(true); tick();
+}
+function stop() { if (!playing) return; playing.src.forEach(x => { try { x.s.stop(); } catch {} }); pos = Math.min(dur(), Math.max(0, now())); playing = null; playUI(false); }
+const playUI = on => { $('pIcon').setAttribute('d', on ? 'M8 5v14M16 5v14' : 'M7 4.5v15L19.5 12z'); $('bPlay').lastElementChild.textContent = on ? 'Pause' : 'Play'; };
+const now = () => rec ? Math.max(0, ac.currentTime - rec.t0) : playing ? playing.from + Math.max(0, ac.currentTime - playing.t0) : pos;
+
+/* ---------- recording ---------- */
+let lock;
+async function record() {
+  if (busy) return; if (rec) return finish(); stop(); tunerOff(); metOff(); busy = true;
+  const i = arm, ch = []; let live = null;
+  try { await openMic((f, d) => { live?.(f, d); }); } catch (e) { busy = false; return micError(e); }
+  busy = false; try { lock = await navigator.wakeLock?.request('screen'); } catch {}
+  const other = idea.layers[1 - i], bt = 60 / idea.bpm, count = idea.click !== 'off', t = ac.currentTime + .25, t0 = count ? t + bt * idea.beats : t, f0 = Math.round(t0 * SR), clicks = [];
+  if (count) for (let b = 0; b < idea.beats; b++) clicks.push(beep(t + b * bt, !b));
+  N?.awake(true); rec = { i, t0, f0, ch, pk: [], peak: 0, count, src: sources(t0, 0, i), clicks, nb: 0, synced: count || !!other };
+  live = (f, d) => { let p = 0; for (const v of d) { const a = Math.abs(v); if (a > p) p = a; } const lv = Math.max(0, Math.min(1, 1 + Math.log10(p + 1e-4) / 3)); level = Math.max(lv, level * .8); $('lev').firstChild.style.clipPath = `inset(0 ${100 - lv * 100}% 0 0)`; if (f + d.length > f0) { ch.push([f, d]); rec && (rec.pk.push([f - f0, p]), rec.peak = Math.max(rec.peak, p)); } };
+  stream.getTracks()[0].onended = () => rec && finish();
+  $('bRec').ariaLabel = 'Stop'; $('bRec').classList.add('live'); say(count ? 'Count-in…' : `Recording ${L[i].toLowerCase()}`); draw(); tick();
+}
+async function finish() {
+  const r = rec; if (!r || r.end) return; r.end = true; const tail = r.synced ? Math.min(.5, lat() + .05) : .03, end = Math.max(0, ac.currentTime - r.t0);
+  await new Promise(k => setTimeout(k, tail * 1000 + 40));
+  r.src.forEach(x => { try { x.s.stop(); } catch {} }); r.clicks.forEach(o => { try { o.stop(); } catch {} }); closeMic(); try { lock?.release(); } catch {}
+  N?.awake(false); rec = null; $('bRec').ariaLabel = 'Record'; $('bRec').classList.remove('live'); $('lev').firstChild.style.clipPath = ''; level = 0; pos = 0;
+  const n = Math.floor((end + tail) * SR); if (end < .4) { say('Too short to keep.'); return draw(); }
+  const data = new Float32Array(n); for (const [f, d] of r.ch) { const o = f - r.f0; if (o >= n) continue; data.set(o < 0 ? d.subarray(Math.min(d.length, -o)) : d.subarray(0, Math.min(d.length, n - o)), Math.max(0, o)); }
+  undo = { i: r.i, layer: idea.layers[r.i], chords: idea.chords, key: idea.key };
+  const old = idea.layers[r.i], l = prep({ sh: r.synced ? lat() : 0, vol: old?.vol ?? 1, mute: false, rev: Date.now() }, data);
+  idea.layers[r.i] = l; if (r.count) idea.clicked = true; else if (!idea.layers[1 - r.i]) idea.clicked = false; if (!r.i) arm = 1; if (r.i === 0) idea.chords = [];
+  idea.marks = idea.marks.filter(m => m <= dur()); touch(); await store(r.i);
+  say(l.peak > .985 ? 'That clipped. Move the phone back a little and try again.' : l.peak < .004 ? 'That came out almost silent. Check the microphone.' : `${L[r.i]} kept. ${r.i ? '' : 'Working out the chords…'}`);
+  await hear(r.i, l.peak > .985 || l.peak < .004);
+}
+const store = async i => { ls('cur', idea.id); const id = idea.id, l = idea.layers[i]; try { await tx('audio', 'readwrite', s => l ? s.put(l.data, id + ':' + i) : s.delete(id + ':' + i)); await flushMeta(); } catch { fail(); } };
+let busyTab = 0;
+const heardOf = l => l.data.subarray(Math.max(0, Math.round(l.sh * SR))).map(v => v * l.gain);
+async function hear(i, quiet) {
+  const me = idea, l = me.layers[i]; busyTab++;
+  try {
+    if (!i || !me.layers[0]) { const a = await R.chords(heardOf(l), SR, rest); if (me.layers[i] !== l) return; me.key = a.key; l.cents = a.cents; if (!i) me.chords = a.chords; if (me === idea) touch(); }
+    if (me === idea && !quiet) say('Writing out the tab…'); await retab(me, i);
+  } finally { busyTab--; }
+  if (me === idea && me.layers[i] === l && !quiet && !rec) { say(i ? 'Lead kept, and tabbed.' : me.chords.length ? 'Got it. Tap a chord to fix it. Headphones on for the lead.' : 'Rhythm kept. No clear chords heard.'); draw(); }
+}
+// roughly what was played, from the audio, the tuning and (for rhythm) the chords
+async function retab(x, i) {
+  const l = x.layers[i]; if (!l) return; const job = l.job = (l.job || 0) + 1; busyTab++; if (x === idea) tabUI();
+  try { const o = { strings: x.strings, capo: x.capo, cents: l.cents, chords: x.chords, piano: !ig(x, i) }; let ev = await R.tab(heardOf(l), SR, { ...o, lead: !!i }, rest); if (i && ev.length < 3) ev = await R.tab(heardOf(l), SR, o, rest); if (x.layers[i] === l && l.job === job) { l.tab = ev; if (x === idea) touch(); else { x.rev++; await putMeta(x); } } }
+  catch (e) { console.error(e); if (l.job === job) l.tab = []; } finally { busyTab--; if (x === idea) tabUI(); }
+}
+const tabOf = (x, i, w) => { const l = x.layers[i]; if (!l?.tab?.length) return ''; if (ig(x, i)) return R.tabText(l.tab, x.strings, x.clicked ? x : null, w, x.key); const bar = 60 / x.bpm * x.beats; return l.tab.map(e => `${fmt(e.t).padStart(7)}${x.clicked ? ' bar ' + (Math.floor((e.t + .1) / bar) + 1) : ''}  ${e.n.map(n => R.noteName(n[2], x.key) + (Math.floor(n[2] / 12) - 1)).join(' ')}`).join('\n'); };
+let cw; function tabUI() {
+  if (!$('tab').clientWidth && !$('tabCard').hidden) return; if (!cw) { $('tabCard').hidden = false; const s = el('span', { textContent: '0'.repeat(50) }); $('tab').replaceChildren(s); cw = s.getBoundingClientRect().width / 50 || 8; }
+  const l = idea.layers[arm]; $('tabCard').hidden = !!rec || !dur(); $('tabT').textContent = `${L[arm]} ${ig(idea, arm) ? 'tab' : 'notes'}`;
+  const t = tabOf(idea, arm, Math.floor(($('tab').clientWidth - 2) / cw)); $('tab').textContent = t || (!l ? `No ${L[arm].toLowerCase()} recorded yet.` : busyTab ? 'Listening back and writing it out…' : "Couldn't pick out any notes."); $('bCopy').hidden = !t;
+}
+
+/* ---------- drawing ---------- */
+let pps = 44, span = 0;
+function draw() {
+  if (!idea) return; const d = rec ? Math.max(len(idea.layers[1 - rec.i]), (Math.floor(now() / 15) + 1) * 15) : dur(), w = $('scroll').clientWidth;
+  span = d; pps = d ? Math.min(Math.max(w / d, rec ? 0 : 44), 8000 / d) : 44; if (rec) pps = Math.max(w / d, 8);
+  $('tl').style.width = Math.max(w, d * pps) + 'px';
+  if (document.activeElement !== $('name')) $('name').value = idea.name; if (document.activeElement !== $('notes')) $('notes').value = idea.notes;
+  const tr = shapes();
+  $('ch').replaceChildren(...(idea.chords.length ? idea.chords.map((c, i) => { const b = el('button', { textContent: R.chordName(c, idea.key), onclick: () => editChord(i) }); b.style.left = c.t * pps + 1 + 'px'; b.style.width = Math.max(16, c.d * pps - 2) + 'px'; if (tr) b.append(el('i', { textContent: R.chordName(c, null, -tr) + ' shape' })); return b; }) : [el('span', { textContent: idea.layers[0] ? 'No chords yet' : 'Chords appear here' })]));
+  [0, 1].forEach(i => { const l = idea.layers[i], s = $('lane' + i).lastElementChild; s.replaceChildren(L[i], ' ', el('small', { textContent: l || rec?.i === i ? '' : i ? 'goes on top, use headphones' : 'record this first' })); wave(i); });
+  $('pins').replaceChildren(...idea.marks.map(m => { const p = el('div', { className: 'pin' }); p.style.left = m * pps + 'px'; return p; }));
+  const g = anyG(idea);
+  $('facts').replaceChildren(...[idea.key && R.keyName(idea.key)].filter(Boolean));
+  $('bTun').replaceChildren(g ? idea.tuning : 'Piano', ...(g && idea.capo ? [el('small', { textContent: 'capo ' + idea.capo })] : []));
+  $('bTempo').replaceChildren(idea.bpm + ' bpm', el('small', { textContent: { off: 'no click', count: 'count-in', on: 'click on' }[idea.click] }));
+  document.querySelectorAll('#arm button').forEach(b => { b.setAttribute('aria-pressed', +b.dataset.i === arm); b.disabled = !!rec; b.textContent = L[b.dataset.i]; });
+  $('bUndo').hidden = !undo?.layer || !!rec;
+  ['bPlay', 'bStart', 'bLoop', 'bMark'].forEach(b => $(b).disabled = b === 'bMark' ? !rec && !dur() : !!rec || !dur());
+  ['bNew', 'bTun', 'bTempo'].forEach(b => $(b).disabled = !!rec); document.querySelectorAll('nav button').forEach(b => b.disabled = !!rec); $('bSave').disabled = !dur() || !!rec || saving;
+  const dirty = idea.drive.rev !== idea.rev; if (!saving) $('bSave').textContent = N ? 'Share to Drive' : idea.drive.rev ? dirty ? 'Save changes to Drive' : 'Saved to Drive' : 'Save to Drive';
+  mixer(); tabUI(); diagrams(); head();
+}
+function wave(i) {
+  const c = $('lane' + i).firstElementChild, w = $('tl').clientWidth, h = 84, q = Math.min(devicePixelRatio || 1, 8000 / w), g = c.getContext('2d'), l = idea.layers[i]; c.width = w * q; c.height = h * q; g.scale(q, q);
+  g.fillStyle = getComputedStyle(c).color; const live = rec?.i === i; g.globalAlpha = l?.mute && !live ? .3 : 1; const m = 50;
+  if (live) { const k = .9 / Math.max(rec.peak, .02); for (const [f, p] of rec.pk) { const v = Math.max(1, p * k * 28); g.fillRect(f / SR * pps, m - v, Math.max(1, 1024 / SR * pps), v * 2); } }
+  else if (l) for (let x = 0; x < w; x += 4) { const a = Math.floor((x / pps + l.sh) * 100), b = Math.max(a + 1, Math.floor(((x + 4) / pps + l.sh) * 100)); let v = 0; for (let j = Math.max(0, a); j < b && j < l.pk.length; j++) if (l.pk[j] > v) v = l.pk[j]; if (a < l.pk.length) { v = Math.max(1, v * l.gain * 38); g.beginPath(), g.roundRect(x, m - v, 2.5, v * 2, 1.25), g.fill(); } }
+}
+$('lane0').style.color = 'var(--r)'; $('lane1').style.color = 'var(--l)';
+function mixer() {
+  if ($('mix').contains(document.activeElement) && document.activeElement.type === 'range') return; const a = idea.layers.map((l, i) => l && [l, i]).filter(Boolean); $('mix').hidden = !a.length || !!rec;
+  $('mix').replaceChildren(...a.map(([l, i]) => el('div', { className: 'row' }, el('b', { textContent: L[i] }), el('input', { type: 'range', min: 0, max: 1.5, step: .01, value: l.vol, ariaLabel: L[i] + ' volume', oninput: e => { l.vol = +e.target.value; setGains(); }, onchange: e => { e.target.blur(); touch(); } }), el('button', { textContent: l.mute ? 'Unmute' : 'Mute', onclick: () => { l.mute = !l.mute; setGains(); touch(); } }))),
+    ...(a.length === 2 ? [el('div', { className: 'row' }, el('b', { textContent: 'Lead is' }), el('button', { textContent: 'Late', onclick: () => nudge(.01) }), el('button', { textContent: 'Early', onclick: () => nudge(-.01) }), el('small', { className: 'g', textContent: 'moves it 10 ms' }))] : []),
+    el('button', { textContent: N ? 'Line up layers and choose mic' : 'Line up layers, mic and saving', onclick: () => { listMics(); $('cAuto').checked = ls('auto') !== false; $('syncT').textContent = ls('lat') == null ? 'Not measured yet, using a guess.' : `Set to ${ls('lat')} ms.`; $('dSync').showModal(); } }));
+}
+function nudge(s) { const l = idea.layers[1]; l.sh += s; l.rev = Date.now(); touch(); say(`Lead moved 10 ms ${s > 0 ? 'earlier' : 'later'}.`); if (playing) { const p = now(); play(p); } }
+function head() { const t = now(), x = t * pps; $('ph').style.left = x + 'px'; $('ph').hidden = !rec && !dur(); $('clock').textContent = rec && ac.currentTime < rec.t0 ? String(Math.max(1, Math.ceil((rec.t0 - ac.currentTime) / (60 / idea.bpm)))) : fmt(t);
+  document.querySelectorAll('.shape').forEach(s => { const on = (playing || rec) && idea.chords.some(c => t >= c.t && t < c.t + c.d && R.chordName(c, idea.key) === s.dataset.n); if (on && !s.classList.contains('now')) $('shapes').scrollTo({ left: s.offsetLeft - 60, behavior: 'smooth' }); s.classList.toggle('now', !!on); });
+ [...$('ch').querySelectorAll('button')].forEach((b, i) => { const c = idea.chords[i]; b.classList.toggle('now', !!c && (playing || rec) && t >= c.t && t < c.t + c.d); }); const s = $('scroll'); if ((playing || rec) && (x < s.scrollLeft || x > s.scrollLeft + s.clientWidth * .8)) s.scrollLeft = x - 30; }
+let raf; function tick() {
+  cancelAnimationFrame(raf); if (!rec && !playing) return head();
+  if (rec) { const t = now(), bt = 60 / idea.bpm;
+    if (rec.count && ac.currentTime >= rec.t0 && !rec.said) { rec.said = true; say(`Recording ${L[rec.i].toLowerCase()}`); }
+    if (idea.click === 'on') while (rec.t0 + rec.nb * bt < ac.currentTime + 1.5) { rec.clicks.push(beep(rec.t0 + rec.nb * bt, !(rec.nb % idea.beats))); rec.nb++; }
+    if (t > span) draw(); wave(rec.i); if (t > MAX) { finish(); say('Stopped at ten minutes.'); } }
+  else if (now() >= dur()) { if (loop) return play(0); stop(); pos = 0; }
+  head(); raf = requestAnimationFrame(tick);
+}
+new ResizeObserver(() => draw()).observe($('scroll'));
+
+document.fonts?.ready.then(() => { cw = 0; draw(); });
+
+/* ---------- chord shapes ---------- */
+function diagrams() {
+  const seen = new Map(), l = idea.layers[0], o = { strings: idea.strings, capo: idea.capo };
+  if (l && !rec || rec?.i) if (ig(idea, 0)) for (const c of idea.chords) { const n = R.chordName(c, idea.key); if (seen.has(n)) continue; const e = l?.tab?.find(e => e.t >= c.t - .12 && e.t < c.t + c.d - .12 && e.n.length > 3); let f = null; if (e) { f = new Array(6).fill(-1); e.n.forEach(([s, v]) => f[s] = v); } else f = R.shape(c, new Float32Array(49), o); if (f) seen.set(n, f); }
+  $('shapes').hidden = !seen.size;
+  $('shapes').replaceChildren(...[...seen].map(([n, f]) => { const d = el('div', { className: 'shape' }, n); d.dataset.n = n; const top = Math.max(...f), lo = Math.min(...f.filter(v => v > 0)), b = top > 4 ? lo : 1, rows = Math.max(4, top - b + 1), X = s => 20 + s * 13, H = 80 / rows; let g = '';
+    for (let i = 0; i <= rows; i++) g += `<path d="M20 ${18 + i * H}H85" stroke="${!i && b === 1 ? '#f1f2f2' : '#4c5056'}" stroke-width="${!i && b === 1 ? 3 : 1.2}"/>`;
+    f.forEach((v, s) => { g += `<path d="M${X(s)} 18V98" stroke="#6a6f75" stroke-width="1.2"/>`; });
+    f.forEach((v, s) => { g += v < 0 ? `<path d="M${X(s) - 3} 6l6 6m0-6l-6 6" stroke="#8b9096" stroke-width="1.3"/>` : v ? `<circle cx="${X(s)}" cy="${18 + (v - b + .5) * H}" r="5.4" fill="#6fd3a4" stroke="none"/>` : `<circle cx="${X(s)}" cy="9" r="3.2" stroke="#8b9096" stroke-width="1.3"/>`; });
+    if (b > 1) g += `<text x="12" y="${22 + H / 2}" font-size="11" text-anchor="end" fill="#a0a5aa" stroke="none">${b}</text>`;
+    d.insertAdjacentHTML('beforeend', `<svg viewBox="0 0 98 104" aria-hidden="true">${g}</svg>`); return d; }));
+}
+
+/* ---------- screens ---------- */
+let at = 'Record'; function view(v) { if (rec) return; if (at === 'Tuner' && v !== at) tunerOff(); if (at === 'Tempo' && v !== at) metOff(); if (v === 'Ideas') { stop(); $('find').value = ''; ideas(); } at = v; ['Record', 'Tuner', 'Tempo', 'Ideas'].forEach(n => $('v' + n).hidden = n !== v); document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-current', b.dataset.v === v)); if (v === 'Tuner') { heard.clear(); tunUI(); } if (v === 'Tempo') tempoUI(); scrollTo(0, 0); if (v === 'Record') { cw = 0; draw(); } }
+document.querySelector('nav').onclick = e => { const b = e.target.closest('button'); if (b) view(b.dataset.v); };
+
+/* ---------- chords, tuning, tempo ---------- */
+const shapes = () => ig(idea, 0) ? idea.capo + (idea.shift || 0) : 0;
+let ci; function editChord(i) { ci = i; const c = idea.chords[i]; $('iCh').value = R.chordName(c, idea.key); $('chT').textContent = `At ${fmt(c.t)}. Type it like F#m7 or D/F#.`; $('dCh').showModal(); }
+$('bChOk').onclick = () => { const p = R.parseChord($('iCh').value); if (!p) return $('chT').textContent = "That isn't a chord name I know. Try C, F#m7 or D/F#."; Object.assign(idea.chords[ci], p); touch(); $('dCh').close(); retab(idea, 0); };
+$('bChDel').onclick = () => { idea.chords.splice(ci, 1); touch(); $('dCh').close(); retab(idea, 0); };
+$('iCh').onkeydown = e => e.key === 'Enter' && $('bChOk').click();
+
+let tun = null, heard = new Map();
+$('sCapo').append(...Array.from({ length: 13 }, (_, i) => el('option', { value: i, textContent: i ? 'Fret ' + i : 'None' })));
+function tunUI() {
+  document.querySelectorAll('#insts button').forEach(b => b.className = (b.dataset.v === 'Guitar') === ig(idea, +b.dataset.l) ? 'on' : ''); $('gtr').hidden = !anyG(idea);
+  $('sTun').replaceChildren(...R.TUNINGS.map(t => el('option', { value: t.name, textContent: `${t.name} (${t.notes.map(n => R.noteName(n)).join(' ')})` })), ...(idea.tuning === 'Custom' ? [el('option', { value: 'Custom', textContent: 'Custom (' + idea.strings.map(n => R.noteName(n)).join(' ') + ')' })] : []));
+  $('sTun').value = idea.tuning; $('sCapo').value = idea.capo;
+  document.querySelectorAll('#head>div').forEach((d, r) => d.replaceChildren(...(r ? [3, 4, 5] : [2, 1, 0]).map(s => { const b = el('button', { textContent: R.noteName(idea.strings[s]), ariaLabel: `Hear ${R.noteName(idea.strings[s])}`, onclick: () => tone(s) }); b.dataset.s = s; return b; })));
+  const h = [...heard.keys()].sort((a, b) => a - b); $('heard').replaceChildren(...h.map(m => el('button', { textContent: R.noteName(m), ariaLabel: 'Remove ' + R.noteName(m), onclick: () => { heard.delete(m); tunUI(); } }))); $('bListen').textContent = tun ? 'Stop' : 'Listen for my tuning'; $('bListen').className = tun ? '' : 'go'; if (tun && !h.length) $('heard').textContent = 'Strings I hear show up here';
+}
+$('bTun').onclick = () => view('Tuner');
+const lit = s => { document.querySelectorAll('#head button').forEach(b => b.className = +b.dataset.s === s ? 'on' : ''); for (let i = 0; i < 6; i++) $('hs' + i).classList.toggle('on', i === s); };
+async function tone(s) { tunerOff(); await audio(); const f = R.hz(idea.strings[s] + idea.capo), t = ac.currentTime + .02, g = ac.createGain(); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.35, t + .01); g.gain.exponentialRampToValueAtTime(.0008, t + 2.4); g.connect(ac.destination); [1, .6, .4, .22, .12].forEach((a, k) => { const o = ac.createOscillator(), v = ac.createGain(); o.frequency.value = f * (k + 1); v.gain.value = a * .5; o.connect(v).connect(g); o.start(t); o.stop(t + 2.5); }); lit(s); setTimeout(() => lit(-1), 1600); }
+$('insts').onclick = e => { const v = e.target.dataset.v, i = +e.target.dataset.l; if (v) { idea.instL ??= idea.inst; idea[i ? 'instL' : 'inst'] = v; tunerOff(); prefs(); tunUI(); retab(idea, i); } };
+$('sTun').onchange = e => { const t = R.TUNINGS.find(t => t.name === e.target.value); if (t) { Object.assign(idea, { tuning: t.name, strings: [...t.notes], shift: t.shift, cents: 0 }); prefs(); both(); } };
+$('sCapo').onchange = e => { idea.capo = +e.target.value; prefs(); both(); };
+const both = () => { retab(idea, 0); retab(idea, 1); };
+$('bListen').onclick = async () => {
+  if (tun) return tunerOff(); stop(); heard.clear(); const ring = new Float32Array(8192); let same = 0, last = -1, sum = 0;
+  try { await openMic((f, d) => { ring.copyWithin(0, d.length); ring.set(d, 8192 - d.length); }); } catch (e) { view('Record'); return micError(e); }
+  tun = setInterval(() => {
+    const f = R.pitch(ring, SR); if (!f) { same = 0; return; } const m = R.toMidi(f), n = Math.round(m), c = Math.round((m - n) * 100);
+    $('dNote').textContent = R.noteName(n); $('ndl').style.transform = `rotate(${c * 1.2}deg)`; $('meter').className = Math.abs(c) < 5 ? 'good' : ''; { const k = idea.strings.map(v => Math.abs(v + idea.capo - m)), b = Math.min(...k); lit(b < 1.5 ? k.indexOf(b) : -1); } $('dTxt').textContent = Math.abs(c) < 5 ? 'In tune' : `${Math.abs(c)} cents ${c > 0 ? 'sharp' : 'flat'}`;
+    if (n === last) { same++; sum += c; } else { same = 1; sum = c; last = n; }
+    if (same === 5 && n > 32 && n < 73) { heard.set(n, sum / 5); const g = R.matchTuning([...heard.keys()]);
+      if (g) { const cs = Math.round([...heard.values()].reduce((a, b) => a + b) / 6); Object.assign(idea, { tuning: g.tuning.name, strings: [...g.tuning.notes], shift: g.tuning.shift, cents: cs, capo: g.capo || 0 }); prefs(); both(); tunerOff(); $('dTxt').textContent = `That's ${g.tuning.name}${g.capo ? ', capo ' + g.capo : ''}${Math.abs(cs) > 12 ? `, about ${Math.abs(cs)} cents ${cs > 0 ? 'sharp' : 'flat'} overall` : ''}.`; }
+      tunUI(); }
+  }, 70); metOff(); tunUI(); $('dTxt').textContent = 'Listening. Pluck each open string once';
+};
+function tunerOff() { if (!tun) return; clearInterval(tun); tun = null; closeMic(); lit(-1); $('meter').className = ''; $('ndl').style.transform = ''; tunUI(); }
+
+const bpm = v => { idea.bpm = Math.max(40, Math.min(240, Math.round(v) || 90)); prefs(); tempoUI(); }; let taps = [];
+$('bTempo').onclick = () => view('Tempo');
+function tempoUI() { $('bpmN').textContent = $('iBpm').value = $('rBpm').value = idea.bpm; $('sBeats').value = idea.beats; $('sClick').value = idea.click; const n = idea.beats; if ($('ring').childElementCount !== n) $('ring').innerHTML = Array.from({ length: n }, (_, i) => `<circle cx="100" cy="100" r="94" pathLength="100" stroke-dasharray="${100 / n - 4} 100" stroke-dashoffset="${-(i * 100 / n + 2)}"/>`).join(''); }
+let met = null; async function metOn() { stop(); tunerOff(); await audio(); let next = ac.currentTime + .08, b = 0; const os = []; met = { os, id: setInterval(() => { while (next < ac.currentTime + .15) { os.push(beep(next, !b)); if (os.length > 8) os.shift(); const k = b; setTimeout(() => met && [...$('ring').children].forEach((c, i) => c.classList.toggle('on', i === k)), (next - ac.currentTime) * 1000); next += 60 / idea.bpm; b = (b + 1) % idea.beats; } }, 25) }; $('mIcon').setAttribute('d', 'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z'); $('bMet').ariaLabel = 'Stop metronome'; }
+function metOff() { if (!met) return; clearInterval(met.id); met.os.forEach(o => { try { o.stop(); } catch {} }); met = null; [...$('ring').children].forEach(c => c.classList.remove('on')); $('mIcon').setAttribute('d', 'M8 5v14l11-7z'); $('bMet').ariaLabel = 'Start metronome'; }
+$('bMet').onclick = () => met ? metOff() : metOn(); $('rBpm').oninput = e => { idea.bpm = +e.target.value; $('bpmN').textContent = $('iBpm').value = idea.bpm; }; $('rBpm').onchange = e => bpm(e.target.value);
+$('bDn').onclick = () => bpm(idea.bpm - 1); $('bUp').onclick = () => bpm(idea.bpm + 1); $('iBpm').onchange = e => bpm(e.target.value);
+$('bTap').onpointerdown = e => { const t = e.timeStamp; if (t - taps.at(-1) > 2000) taps = []; taps.push(t); taps = taps.slice(-6); if (taps.length > 2) bpm(60000 * (taps.length - 1) / (t - taps[0])); };
+$('sBeats').onchange = e => { idea.beats = +e.target.value; prefs(); tempoUI(); }; $('sClick').onchange = e => { idea.click = e.target.value; prefs(); };
+
+$('bSync').onclick = async () => {
+  stop(); const got = []; try { await openMic((f, d) => got.push([f, d])); } catch (e) { $('dSync').close(); return micError(e); }
+  $('bSync').disabled = true; $('syncT').textContent = 'Listening to the clicks…';
+  const n = 240, tpl = Float32Array.from({ length: n }, (_, i) => Math.sin(2 * Math.PI * (1500 + 2500 * i / n) * i / SR) * Math.sin(Math.PI * i / n)), b = ac.createBuffer(1, n, SR); b.copyToChannel(tpl, 0);
+  const t = ac.currentTime + .5; for (let k = 0; k < 6; k++) { const s = ac.createBufferSource(); s.buffer = b; s.connect(ac.destination); s.start(t + k * .7); }
+  await new Promise(r => setTimeout(r, 5200)); closeMic(); const W = Math.round(.6 * SR), acc = new Float32Array(W), f0 = got[0]?.[0] || 0, all = new Float32Array(got.length ? got.at(-1)[0] - f0 + 4096 : 0); got.forEach(([f, d]) => all.set(d, f - f0));
+  for (let k = 0; k < 6; k++) { const o = Math.round((t + k * .7) * SR) - f0, c = new Float32Array(W); let m = 1e-9; for (let i = 0; i < W; i++) { let s = 0; for (let j = 0; j < n; j++) s += tpl[j] * (all[o + i + j] || 0); c[i] = Math.abs(s); if (c[i] > m) m = c[i]; } for (let i = 0; i < W; i++) acc[i] += c[i] / m; await rest(); }
+  let p = 0, a = 0; acc.forEach((v, i) => { a += v / W; if (v > acc[p]) p = i; }); $('bSync').disabled = false;
+  if (acc[p] > 3.5 && acc[p] > a * 5) { ls('lat', Math.round(p / SR * 1000)); $('syncT').textContent = `Done. Your phone's delay is ${ls('lat')} ms, and new takes will allow for it.`; } else $('syncT').textContent = "Couldn't hear the clicks clearly. Turn it up, go somewhere quieter and try again.";
+};
+$('sMic').onchange = e => ls('mic', e.target.value); $('cAuto').onchange = e => ls('auto', e.target.checked);
+
+/* ---------- files ---------- */
+const clean = s => s.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() || 'Idea';
+function wav(get, a, b, bits) { const n = b - a, y = bits / 8, v = new DataView(new ArrayBuffer(44 + n * y)), s = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  s(0, 'RIFF'); v.setUint32(4, 36 + n * y, true); s(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, SR, true); v.setUint32(28, SR * y, true); v.setUint16(32, y, true); v.setUint16(34, bits, true); s(36, 'data'); v.setUint32(40, n * y, true);
+  for (let i = 0, o = 44; i < n; i++, o += y) { const x = Math.max(-1, Math.min(1, get(a + i))); if (y === 3) { const k = Math.round(x * 8388607); v.setUint8(o, k & 255); v.setInt16(o + 1, k >> 8, true); } else v.setInt16(o, Math.round(x * 32767), true); }
+  return new Blob([v], { type: 'audio/wav' }); }
+const LIM = 21 * 1048576;
+function parts(name, get, n) { const bits = n * 3 < LIM ? 24 : 16, per = Math.floor(LIM / (bits / 8)), c = Math.ceil(n / per); return Array.from({ length: c }, (_, k) => ({ name: `${name}${c > 1 ? ' part ' + (k + 1) : ''}.wav`, blob: () => wav(get, k * per, Math.min(n, (k + 1) * per), bits), type: 'audio/wav' })); }
+function tags(x) { return [anyG(x) && x.tuning + (x.capo ? ' capo ' + x.capo : ''), !ig(x, 0) && 'Piano', x.key && R.keyName(x.key), x.clicked && x.bpm + 'bpm'].filter(Boolean).join(', '); }
+function notesText(x) {
+  const g = anyG(x), tr = ig(x, 0) ? x.capo + (x.shift || 0) : 0, nm = c => R.chordName(c, x.key), sh = c => R.chordName(c, null, -tr), bar = 60 / x.bpm * x.beats;
+  const uniq = f => x.chords.map(f).filter((c, i, a) => c !== a[i - 1]).join('  ');
+  return [x.name, new Date(x.created).toLocaleString('en-GB', { dateStyle: 'full', timeStyle: 'short' }), '',
+    `Rhythm: ${ig(x, 0) ? 'guitar' : 'piano'}. Lead: ${ig(x, 1) ? 'guitar' : 'piano'}`, g && `Tuning: ${x.tuning} (${x.strings.map(m => R.noteName(m)).join(' ')}, low to high)`, g && Math.abs(x.cents) > 12 && `Guitar was about ${Math.abs(x.cents)} cents ${x.cents > 0 ? 'sharp' : 'flat'}`, g && `Capo: ${x.capo ? 'fret ' + x.capo : 'none'}`, x.key && `Key: ${R.keyName(x.key)} (detected)`, x.clicked ? `Tempo: ${x.bpm} bpm, ${x.beats} beats in a bar, starts on bar 1` : 'Tempo: played free, no click', '',
+    x.chords.length && 'Chords (detected from the rhythm layer)', x.chords.length && uniq(nm), x.chords.length && tr && 'Shapes: ' + uniq(sh), x.chords.length && '', ...x.chords.map(c => `${fmt(c.t).padStart(7)}${x.clicked ? '  bar ' + (Math.floor((c.t + .15) / bar) + 1) : ''}  ${nm(c)}${tr ? `  (${sh(c)} shape)` : ''}`),
+    x.marks.length && '\nMarks: ' + x.marks.map(fmt).join(', '), x.notes && '\nNotes\n' + x.notes, ...[0, 1].map(i => { const t = tabOf(x, i, 76); return t && `\n${L[i]} ${ig(x, i) ? 'tab' : 'notes'} (a rough guess from the recording${x.clicked && ig(x, i) ? ', 16th-note grid' : ''})\n\n${t}`; })].filter(v => v || v === '').join('\n') + '\n'; }
+function files(x) {
+  const n = Math.round(Math.max(...x.layers.map(len)) * SR), gt = l => { const o = Math.round(l.sh * SR); return i => (l.data[i + o] || 0) * l.gain; }, base = clean(x.name), out = [], on = x.layers.map((l, i) => l && { l, i, g: gt(l) }).filter(Boolean);
+  for (const { l, i, g } of on) parts(`${base} - ${L[i]}`, g, n).forEach(p => out.push({ ...p, tag: L[i] + ':' + l.rev + ':' + n }));
+  if (on.length === 2) { const v = on.map(o => o.l.mute ? 0 : o.l.vol); let m = 1e-9; for (let i = 0; i < n; i++) { const a = Math.abs(on[0].g(i) * v[0] + on[1].g(i) * v[1]); if (a > m) m = a; } const k = .84 / m; parts(`${base} - Mix`, i => (on[0].g(i) * v[0] + on[1].g(i) * v[1]) * k, n).forEach(p => out.push({ ...p, tag: 'Mix:' + on.map(o => o.l.rev) + v + n })); }
+  const t = notesText(x); out.push({ name: `${base} - Notes.txt`, text: t, blob: () => new Blob([t]), tag: 'Notes:' + t }); return out; }
+
+/* ---------- Drive ---------- */
+const S = 'Google Drive', FT = 'application/vnd.google-apps.folder'; let saving = false; const cap = n => window.claude?.use ? claude.use(n) : Promise.resolve(null); const mcpP = cap('mcp'), dlP = cap('downloads');
+const pay = r => { let p = r?.payload; if (typeof p === 'string') try { p = JSON.parse(p); } catch {} return p?.file || p || {}; };
+async function drive(x) {
+  const m = await Promise.race([mcpP, new Promise(r => setTimeout(r, 15000))]); if (!m) throw { code: 'none' };
+  if (busyTab) note(x, 'Finishing the tab…'); while (busyTab) await new Promise(r => setTimeout(r, 100));
+  const mk = async (title, parentId) => pay(await m.callTool(S, 'create_file', { title, contentMimeType: FT, ...(parentId && { parentId }) }));
+  const list = await m.listTools(); if (!list.fileArgs) throw { code: 'nofile' };
+  if (!x.drive.folder) {
+    const f = pay(await m.callTool(S, 'search_files', { query: `title = 'Riff Catcher' and mimeType = '${FT}' and owner = 'me'`, excludeContentSnippets: true }, { cache: false })).files || [], home = f.find(q => q.title === 'Riff Catcher' && !q.trashed) || await mk('Riff Catcher');
+    if (!home.id) throw { code: 'shape' }; const d = new Date(x.created), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, 0)}-${String(d.getDate()).padStart(2, 0)}`;
+    const mine = await mk(`${day} ${clean(x.name)} (${tags(x)})`, home.id); if (!mine.id) throw { code: 'shape' }; x.drive = { folder: mine.id, url: mine.viewUrl || 'https://drive.google.com/drive/folders/' + mine.id, sent: [], v: 0 };
+  }
+  const rev = x.rev, todo = files(x).filter(f => !x.drive.sent.includes(f.tag)); const v = x.drive.v ? ` v${x.drive.v + 1}` : ''; let k = 0;
+  for (const f of todo) { note(x, `Saving ${++k} of ${todo.length}: ${f.name}`); const title = f.name.replace(/(\.\w+)$/, v + '$1');
+    await m.callTool(S, 'create_file', { title, parentId: x.drive.folder, disableConversionToGoogleType: true, ...(f.text ? { textContent: f.text, contentMimeType: 'text/plain' } : { base64Content: { $file: { data: f.blob(), name: 'layer.wav', type: 'audio/wav' } }, contentMimeType: 'audio/wav' }) });
+    x.drive.sent.push(f.tag); await putMeta(x); }
+  x.drive.rev = rev; x.drive.v++; await putMeta(x);
+}
+const putMeta = x => tx('ideas', 'readwrite', s => s.put({ ...x, layers: x.layers.map(l => l && { ...l, data: undefined, buf: undefined, pk: undefined }) })).catch(() => {});
+const note = (x, t, ...more) => { if (x === idea) $('saveMsg').replaceChildren(t, ...more); else say(t); };
+// in the app: hand the files to Android's share sheet
+const b64 = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.slice(r.result.indexOf(',') + 1)); r.onerror = no; r.readAsDataURL(b); });
+async function share(x) {
+  saving = true; stop(); $('bSave').disabled = true; $('bSave').textContent = 'Getting it ready…';
+  try {
+    if (busyTab) note(x, 'Finishing the tab…'); while (busyTab) await new Promise(r => setTimeout(r, 100));
+    N.shareBegin(); for (const f of files(x)) { note(x, f.name); await rest(); const b = f.blob(); if (!N.fileOpen(f.name)) throw 0; for (let i = 0; i < b.size; i += 786432) if (!N.fileWrite(await b64(b.slice(i, i + 786432)))) throw 0; N.fileClose(); }
+    if (!N.shareEnd(x.name)) throw 0; x.drive = { ...x.drive, rev: x.rev }; await putMeta(x); note(x, 'Pick Drive to upload it, or anywhere else you like.');
+  } catch { note(x, "Couldn't get the files ready. Check there's space on the phone and try again. Your take is safe."); }
+  saving = false; draw();
+}
+async function save(x = idea) {
+  if (saving) return; if (N) return share(x); saving = true; $('bSave').disabled = true; $('bSave').textContent = 'Saving…'; note(x, 'Connecting to Drive…');
+  try { await drive(x); note(x, 'In your Drive, in the Riff Catcher folder. ', el('a', { href: x.drive.url, target: '_blank', rel: 'noopener', textContent: 'Open it' })); }
+  catch (e) { const c = e?.code; const zb = el('button', { textContent: 'Download a zip instead', onclick: () => zip(x) });
+    note(x, (c === 'none' || c === 'nofile' ? "Drive can't be reached from here." : c === 'consent_required' || c === 'approval_required' || c === 'needs_reauth' || c === 'server_not_connected' ? 'Drive needs your OK first. Allow it when asked, or check the Google Drive connector in Claude, then save again.' : `Drive didn't take it (${c || e?.message || 'unknown error'}). Try again.`) + ' Your take is safe on this phone. ', zb); }
+  saving = false; draw();
+}
+const CT = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ n >>> 1 : n >>> 1; return n; });
+async function zip(x) {
+  const dl = await dlP; if (!dl) return note(x, "Downloads aren't available here either. Your take is safe on this phone."); const P = [], C = []; let off = 0, cs = 0;
+  for (const f of files(x)) { const d = new Uint8Array(await f.blob().arrayBuffer()), n = new TextEncoder().encode(f.name); let c = -1; for (const b of d) c = CT[(c ^ b) & 255] ^ c >>> 8; c = ~c >>> 0;
+    const H = new DataView(new ArrayBuffer(30)); H.setUint32(0, 0x04034b50, true); H.setUint16(4, 20, true); H.setUint16(6, 2048, true); H.setUint16(12, 33, true); H.setUint32(14, c, true); H.setUint32(18, d.length, true); H.setUint32(22, d.length, true); H.setUint16(26, n.length, true);
+    const E = new DataView(new ArrayBuffer(46)); E.setUint32(0, 0x02014b50, true); E.setUint16(4, 20, true); E.setUint16(6, 20, true); E.setUint16(8, 2048, true); E.setUint16(14, 33, true); E.setUint32(16, c, true); E.setUint32(20, d.length, true); E.setUint32(24, d.length, true); E.setUint16(28, n.length, true); E.setUint32(42, off, true);
+    P.push(H, n, d); C.push(E, n); off += 30 + n.length + d.length; cs += 46 + n.length; }
+  const Z = new DataView(new ArrayBuffer(22)); Z.setUint32(0, 0x06054b50, true); Z.setUint16(8, C.length / 2, true); Z.setUint16(10, C.length / 2, true); Z.setUint32(12, cs, true); Z.setUint32(16, off, true);
+  try { await dl.save({ filename: clean(x.name) + '.zip', data: new Blob([...P, ...C, Z]) }); } catch (e) { if (e?.code !== 'declined') note(x, "The download didn't go through. Your take is safe on this phone."); }
+}
+
+/* ---------- ideas ---------- */
+async function ideas() {
+  await flushMeta(); const all = (await tx('ideas', 'readonly', s => s.getAll()).catch(() => [])).sort((a, b) => b.created - a.created), q = $('find').value.toLowerCase(); const ch = x => x.chords.map(c => R.chordName(c, x.key)).filter((c, i, a) => a.indexOf(c) === i).slice(0, 6).join(' ');
+  const hit = all.filter(x => !q || (x.name + tags(x) + ch(x) + x.notes).toLowerCase().includes(q));
+  $('list').replaceChildren(...(hit.length ? hit.map(x => { const d = el('button', { textContent: 'Delete' }); let sure; d.onclick = async () => { if (!sure) { sure = 1; d.textContent = x.drive.rev ? 'Delete from phone?' : N ? 'Not shared. Delete?' : 'Not in Drive. Delete?'; return; } await tx('audio', 'readwrite', s => { s.delete(x.id + ':0'); s.delete(x.id + ':1'); }); await tx('ideas', 'readwrite', s => s.delete(x.id)); if (x.id === idea.id) { idea = fresh(); undo = null; arm = 0; draw(); } ideas(); };
+    return el('div', { className: 'idea' }, el('button', { onclick: async () => { stop(); await load(x.id); view('Record'); } }, x.name, el('small', { textContent: [tags(x), ch(x), x.drive.rev ? x.drive.rev === x.rev ? N ? 'shared' : 'in Drive' : N ? 'changed since sharing' : 'changed since saving' : 'only on this phone'].filter(Boolean).join(' · ') })), d); }) : [el('p', { textContent: q ? 'Nothing matches that.' : 'Your ideas will be listed here.' })]));
+}
+$('find').oninput = ideas;
+$('bNew').onclick = async () => { stop(); await flushMeta(); const o = idea; idea = fresh(); undo = null; arm = 0; pos = 0; ls('cur', idea.id); $('saveMsg').textContent = ''; say('Ready.'); draw(); if (o.layers.some(Boolean) && !N && o.drive.rev !== o.rev && ls('auto') !== false) { await save(o); } };
+
+$('bCopy').onclick = async () => { try { await navigator.clipboard.writeText(tabOf(idea, arm, 76)); $('bCopy').textContent = 'Copied'; } catch { $('bCopy').textContent = 'Select it below'; } setTimeout(() => $('bCopy').textContent = 'Copy', 1800); };
+document.querySelectorAll('[data-x]').forEach(b => b.onclick = () => b.closest('dialog').close());
+$('arm').onclick = e => { if (e.target.dataset.i) { arm = +e.target.dataset.i; draw(); } };
+view('Record'); $('bRec').onclick = record; $('bSave').onclick = () => save(); $('bPlay').onclick = () => playing ? (stop(), draw()) : play(); $('bStart').onclick = () => { pos = 0; if (playing) play(0); else { $('scroll').scrollLeft = 0; head(); } };
+$('bLoop').onclick = () => { loop = !loop; $('bLoop').className = loop ? 'on' : ''; $('bLoop').setAttribute('aria-pressed', loop); };
+$('bMark').onclick = () => { const t = now(), near = !rec && !playing && idea.marks.findIndex(m => Math.abs(m - t) < .3); if (near !== false && near >= 0) idea.marks.splice(near, 1); else idea.marks.push(t); idea.marks.sort((a, b) => a - b); touch(); };
+$('bUndo').onclick = async () => { const u = undo, cur = { i: u.i, layer: idea.layers[u.i], chords: idea.chords, key: idea.key }; stop(); idea.layers[u.i] = u.layer; if (!u.i) { idea.chords = u.chords; idea.key = u.key; } undo = cur; touch(); if (u.layer && !u.layer.tab) retab(idea, u.i); await store(u.i); say('Swapped. Tap again to swap back.'); };
+$('scroll').onclick = e => { if (rec || e.target.closest('button') || !dur()) return; const t = Math.min(dur(), (e.clientX - $('tl').getBoundingClientRect().left) / pps); if (playing) play(t); else { pos = t; head(); } };
+$('name').oninput = e => { idea.name = e.target.value; idea.rev = (idea.rev || 0) + 1; keep(); }; $('name').onblur = () => { if (!idea.name.trim()) idea.name = 'Untitled idea'; draw(); }; $('notes').oninput = e => { idea.notes = e.target.value; idea.rev = (idea.rev || 0) + 1; keep(); }; $('notes').onblur = draw;
+$('bLink').onclick = async () => { if (N) return N.openSettings(); try { await navigator.clipboard.writeText(PAGE); $('bLink').textContent = 'Copied'; } catch { $('warnT').textContent = 'Open this in Chrome: ' + PAGE; } };
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (rec) finish(); if (idea) flushMeta(); } });
+idea = fresh(); view('Record'); (async () => { const c = ls('cur'); try { if (c) await load(c); } catch {} try { navigator.storage?.persist?.(); } catch {} })();
+if (N) {
+  $('cAuto').closest('label').hidden = true;
+  $('ver').hidden = false; $('verT').textContent = 'Version ' + N.version(); let asked = false;
+  window.riffBack = () => { const d = document.querySelector('dialog[open]'); if (d) { d.close(); return true; } if (rec) return true; if (at !== 'Record') { view('Record'); return true; } return false; };
+  window.riffUpdate = (state, v) => { const show = { ready: 'A new version is ready.', loading: `Downloading, ${v}%`, allow: 'Allow installs from Riff Catcher, then come back here.', failed: "The update didn't download. Try again when you have signal." }[state]; if (show) { $('updT').textContent = show; $('upd').hidden = false; $('bUpd').hidden = state === 'loading'; } if (asked && (state === 'none' || state === 'offline')) $('verT').textContent = state === 'none' ? `Version ${N.version()} is the latest.` : "Couldn't check. Are you online?"; asked = false; };
+  $('bUpd').onclick = async () => { if (rec) return say('Stop recording first.'); stop(); await flushMeta(); N.update(); }; $('bChk').onclick = () => { asked = true; $('verT').textContent = 'Checking…'; N.check(); }; N.check();
+}
+cap('permissions').then(p => { try { if (p?.state?.('microphone') === 'unavailable') noMic(); } catch {} });
+}
+</script></body></html>
