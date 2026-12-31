@@ -20,7 +20,8 @@ jobs:
         env: { SIGNING_KEY: '${{ secrets.SIGNING_KEY }}' }
         run: |
           test -n "$SIGNING_KEY" || { echo "::error::Add the SIGNING_KEY secret first"; exit 1; }
-          echo "$SIGNING_KEY" | tr -d ' \r\n' | base64 -d > key.p12
+          echo "$SIGNING_KEY" | tr -d ' \r\n' | base64 -d > key.p12 || true
+          keytool -list -keystore key.p12 -storetype PKCS12 -storepass riffcatcher > /dev/null || { echo "::error::SIGNING_KEY did not paste in whole. Edit the secret and paste it again"; exit 1; }
       - name: Build
         run: VERSION=${{ github.run_number }} ./build.sh
       - name: Release
