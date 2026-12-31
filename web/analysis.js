@@ -164,7 +164,7 @@ async function onsets(data, sr, rest) {
   for (let f = 0; f < F; f++) { const re = new Float32Array(N), im = new Float32Array(N), c = new Float32Array(200); let e = 0; for (let i = 0; i < N; i++) { const v = (data[f * H + i - N / 2] || 0) / pk; re[i] = v * w[i]; e += v * v; } en[f] = Math.sqrt(e / N); fft(re, im); let s = 0; for (let i = 2; i < 200; i++) { c[i] = Math.log1p(20 * Math.hypot(re[i], im[i])); const d = c[i] - prev[i]; if (d > 0) s += d; } fl[f] = s / 200; prev = c; if (!(f % 150)) await rest(); }
   const out = [], top = [...fl].sort((a, b) => b - a)[Math.floor(F * .02)] || 0;
   for (let f = 0; f < F; f++) { let mean = 0, c = 0, max = true; for (let g = Math.max(0, f - 25); g < Math.min(F, f + 12); g++) { mean += fl[g]; c++; if (Math.abs(g - f) <= 5 && fl[g] > fl[f]) max = false; } if (max && fl[f] > mean / c * 1.7 + top * .12 && Math.max(en[f], en[Math.min(F - 1, f + 3)]) > .012 && (!out.length || f * H / sr - out[out.length - 1] > .085)) out.push(f * H / sr); }
-  return { on: out, en };
+  return { on: out, en, fl };
 }
 const spots = (m, o) => o.strings.map((s, i) => [i, m - s - o.capo]).filter(([, f]) => f >= 0 && f <= 22 - o.capo);
 // lead line: one note at a time, then the easiest path along the neck
@@ -190,6 +190,7 @@ async function lead(data, sr, o, rest) {
   return out.map(({ t, d, n }) => ({ t, d, n })).filter(e => e.n[0][1] >= 0);
 }
 const MORE = { add9: [0,2,4,7], 9: [0,2,4,10], 6: [0,4,7,9], m6: [0,3,7,9], m9: [0,2,3,10], maj9: [0,2,4,11], aug: [0,4,8], '+': [0,4,8], dim7: [0,3,6,9], m7b5: [0,3,6,10], '7sus4': [0,5,7,10], sus: [0,5,7], madd9: [0,2,3,7], M7: [0,4,7,11], min: [0,3,7], maj: [0,4,7] };
+const chordNotes = c => MORE[c.q] || QUAL.find(q => q[0] === c.q)?.[1] || [0, 4, 7];
 // best playable shape for a chord, given what was heard
 function shape(c, sal, o) {
   const iv = MORE[c.q] || QUAL.find(q => q[0] === c.q)?.[1]; if (!iv) return null; const pcs = new Set(iv.map(i => mod(c.root + i))), mx = Math.max(...sal) || 1, want = c.bass ?? c.root; if (c.bass != null) pcs.add(mod(c.bass)); let best = null;
@@ -224,17 +225,80 @@ async function rhythm(data, sr, o, rest) {
   o.chords.forEach((c, i) => { const e = out.filter(v => v.ci === i), sh = shapes[i]; if (sh && e.filter(v => v.wide).length * 2 >= e.length) e.forEach(v => v.n = sh.map((f, s) => [s, f, o.strings[s] + o.capo + f]).filter(q => q[1] >= 0)); });
   return out.map(({ t, d, n }) => ({ t, d, n }));
 }
-// written out as lines of tab. grid: { bpm, beats } or null for free time
-function tabText(ev, strings, grid, width, k) {
-  if (!ev.length) return ''; const names = strings.map(m => noteName(m, k)), pad = Math.max(...names.map(n => n.length)), cells = [];
-  const col = n => { const c = new Array(6).fill(''); n.forEach(([s, f]) => c[s] = String(f)); const w = Math.max(1, ...c.map(v => v.length)); return c.map(v => v.padEnd(w, '-')); }, dash = n => new Array(6).fill('-'.repeat(n));
-  if (grid) { const st = 60 / grid.bpm / 4, per = grid.beats * 4, slot = new Map(); ev.forEach(e => { const q = Math.max(0, Math.round(e.t / st)); slot.set(q, slot.has(q) ? [...slot.get(q), ...e.n.filter(n => !slot.get(q).some(p => p[0] === n[0]))] : e.n); });
-    const bars = Math.floor(Math.max(...slot.keys()) / per) + 1; for (let b = 0; b < bars; b++) { let c = dash(0); for (let q = 0; q < per; q++) { const v = slot.get(b * per + q); c = c.map((l, i) => l + (v ? col(v) : dash(1))[i] + (v && q % 2 ? '' : '-')); } cells.push(c.map(l => l + '|')); } }
-  else ev.forEach((e, i) => { const g = i + 1 < ev.length ? Math.max(1, Math.min(6, Math.round((ev[i + 1].t - e.t) / .15))) : 2, c = col(e.n); cells.push(c.map((l, j) => l + dash(g)[j])); });
-  const lines = []; let cur = null; for (const c of cells) { if (!cur || (cur[0].length + c[0].length > width - pad - 1 && cur[0])) { cur = new Array(6).fill(''); lines.push(cur); } c.forEach((v, i) => cur[i] += v); }
-  return lines.map(l => [5, 4, 3, 2, 1, 0].map(s => names[s].padEnd(pad) + '|' + l[s]).join('\n')).join('\n\n');
+// written out as lines of tab. o: { grid, beats, div, mono } for bars, or no grid for free time. at = where each note group sits, for tapping
+function tabLines(ev, strings, o, width, k) {
+  const names = strings.map(m => noteName(m, k)), pad = Math.max(...names.map(n => n.length)), cells = []; if (!ev.length) return [];
+  const col = n => { const c = new Array(6).fill(''); n.forEach(([s, f]) => { if (s >= 0) c[s] = String(f); }); const w = Math.max(1, ...c.map(v => v.length)); return c.map(v => v.padEnd(w, '-')); };
+  if (o.grid) { const u = 480 / o.div, per = o.beats * o.div, sn = snap(ev, o.grid, o.div, o.mono), slot = new Map(sn.map(e => [Math.round(e.p / u), e])), bars = Math.floor(Math.max(...slot.keys()) / per) + 1;
+    for (let b = 0; b < bars; b++) { const c = { l: new Array(6).fill(''), at: [], bar: b + 1 }; for (let q = 0; q < per; q++) { const v = slot.get(b * per + q); if (v) { const x = col(v.n); c.at.push({ x: c.l[0].length, w: x[0].length, e: v.src }); c.l = c.l.map((l, i) => l + x[i] + (x[0].length < 2 ? '-' : '')); } else c.l = c.l.map(l => l + (per > 12 && q % 2 && !slot.get(b * per + q - 1) ? '-' : '--')); } c.l = c.l.map(l => l + '|'); cells.push(c); } }
+  else ev.forEach((e, i) => { const g = i + 1 < ev.length ? Math.max(1, Math.min(6, Math.round((ev[i + 1].t - e.t) / .15))) : 2, x = col(e.n); cells.push({ at: [{ x: 0, w: x[0].length, e: [e] }], l: x.map(l => l + '-'.repeat(g)) }); });
+  const lines = []; let cur = null; for (const c of cells) { if (!cur || (cur.l[0].length + c.l[0].length > width - pad - 1 && cur.l[0])) { cur = { l: new Array(6).fill(''), at: [], bar: c.bar }; lines.push(cur); } c.at.forEach(p => cur.at.push({ ...p, x: p.x + cur.l[0].length })); c.l.forEach((v, i) => cur.l[i] += v); }
+  return lines.map(l => ({ bar: l.bar, at: l.at.map(p => ({ ...p, x: p.x + pad + 1 })), text: [5, 4, 3, 2, 1, 0].map(s => names[s].padEnd(pad) + '|' + l.l[s]).join('\n') }));
 }
-const tab = (data, sr, o, rest = () => 0) => (o.lead ? lead : rhythm)(data, sr, o, rest);
+const tabText = (...a) => tabLines(...a).map(l => l.text).join('\n\n');
+const tab = async (data, sr, o, rest = () => 0) => {
+  const ev = await (o.lead ? lead : rhythm)(data, sr, o, rest); let mx = 1e-6;
+  for (const e of ev) { let p = 0; for (let i = Math.max(0, Math.round((e.t - .01) * sr)), z = i + sr * .1; i < z && i < data.length; i++) p = Math.max(p, Math.abs(data[i])); e.v = p; mx = Math.max(mx, p); }
+  ev.forEach(e => e.v = Math.round(42 + 74 * (e.v / mx) ** .6)); return ev;
+};
+
+// ---- bars: find the pulse in free playing, or measure against a known tempo ----
+async function findGrid(data, sr, o, rest = () => 0) {
+  const { on, en, fl } = await onsets(data, sr, rest), F = fl.length, H = 480 / sr; if (on.length < 4) return null;
+  const env = new Float32Array(F); let sd = 0; for (let i = 0; i < F; i++) { let m = 0, c = 0; for (let j = Math.max(0, i - 20); j < Math.min(F, i + 21); j++) { m += fl[j]; c++; } env[i] = Math.max(0, fl[i] - m / c); }
+  const near = new Float32Array(F); for (const t of on) { const f = Math.round(t / H); for (let k = -3; k <= 3; k++) if (f + k >= 0 && f + k < F) near[f + k] = Math.max(near[f + k], env[Math.min(F - 1, Math.max(0, f))] * Math.exp(-k * k / 3)); }
+  for (const v of near) sd += v * v; sd = Math.sqrt(sd / F) || 1; for (let i = 0; i < F; i++) near[i] /= sd;
+  const sum = l => { let a = 0; for (let i = 0; i + l < F; i++) a += near[i] * Math.max(near[i + l], .6 * near[i + l - 1], .6 * (near[i + l + 1] || 0)); return a / (F - l); };
+  let cand; const pre = l => { l = Math.max(1, Math.round(l)); return Math.exp(-.5 * (Math.log2(60 / (l * H) / 104) / .5) ** 2) * (sum(l) + .5 * sum(2 * l) + .25 * sum(4 * l)); };
+  if (o.bpm) cand = [60 / o.bpm / H]; else { const v = []; for (let l = 32; l <= 112; l++) v.push([pre(l), l]); const pk = v.filter(([x], i) => x >= (v[i - 1]?.[0] ?? 0) && x >= (v[i + 1]?.[0] ?? 0)).sort((x, y) => y[0] - x[0]).slice(0, 4).map(x => x[1]);
+    cand = []; for (const p of pk) for (const m of [1, .5, 2, 2 / 3, 1.5, .75, 4 / 3]) { const l = p * m; if (l >= 32 && l <= 115 && !cand.some(c => Math.abs(c / l - 1) < .035)) cand.push(l); } }
+  const n = o.beats || 4, first = on[0], str = on.map(t => { const f = Math.round(t / H); return Math.sqrt(Math.max(en[Math.min(F - 1, f + 3)], en[Math.min(F - 1, f + 6)] || 0)); }), sm = str.reduce((x, y) => x + y), ch = (o.chords || []).slice(1).filter(c => c.d > .5).map(c => on.reduce((x, y) => Math.abs(y - c.t) < Math.abs(x - c.t) ? y : x));
+  const fit = b => { const n = b.length, mx = (n - 1) / 2, my = b.reduce((x, y) => x + y) / n; let a = 0, c = 0; b.forEach((t, i) => { a += (i - mx) * (t - my); c += (i - mx) ** 2; }); return [a / c, my - a / c * mx]; };
+  let best = null;
+  for (const P of cand) {
+    const lo = Math.round(P * .6), hi = Math.round(P * 1.6), sc = new Float32Array(F), bk = new Int32Array(F).fill(-1), tight = o.bpm ? 500 : 250;
+    for (let i = 0; i < F; i++) { let b = 0, bj = -1; for (let j = Math.max(0, i - hi); j <= i - lo; j++) { const v = sc[j] - tight * Math.log((i - j) / P) ** 2; if (v > b) { b = v; bj = j; } } sc[i] = near[i] + b; bk[i] = bj; } await rest();
+    let e = F - 1; for (let i = Math.max(0, F - Math.round(P)); i < F; i++) if (sc[i] > sc[e]) e = i;
+    let bt = []; for (let i = e; i >= 0; i = bk[i]) bt.unshift(i * H); if (bt.length < 3) continue;
+    bt = bt.map(t => { const h = on.reduce((a, b) => Math.abs(b - t) < Math.abs(a - t) ? b : a); return Math.abs(h - t) < .035 ? h : t; });
+    let [per, t0] = fit(bt); const dev = Math.max(...bt.map((t, i) => Math.abs(t - t0 - i * per))), steady = !!o.bpm || dev < Math.min(.07, per * .12);
+    if (o.bpm) { per = 60 / o.bpm; t0 = bt.reduce((a, t, i) => a + t - i * per, 0) / bt.length; }
+    let B = null; if (!steady) { B = bt.map((t, i) => { const a = Math.max(0, i - 3), z = Math.min(bt.length, i + 4), [p, q] = fit(bt.slice(a, z)); return q + p * (i - a); }); per = (B[B.length - 1] - B[0]) / (B.length - 1); t0 = B[0]; }
+    const at0 = i => { if (!B) return t0 + i * per; const f = Math.floor(i), g = k => k < 0 ? B[0] + k * (B[1] - B[0]) : k >= B.length ? B[B.length - 1] + (k - B.length + 1) * per : B[k]; return g(f) + (i - f) * (g(f + 1) - g(f)); };
+    const inv = t => { if (!B) return (t - t0) / per; let i = 0; while (i < B.length - 1 && B[i + 1] <= t) i++; if (t < B[0]) return (t - B[0]) / (B[1] - B[0]); return i + (t - B[i]) / (at0(i + 1) - B[i]); };
+    const pos = on.map(inv), cp = ch.map(inv), near1 = (x, m) => Math.abs(x * m - Math.round(x * m)) / m * per, bell = d => Math.exp(-d * d / .0013);
+    for (const s of [0, 1 / 2, 1 / 3, 2 / 3, 1 / 4, 3 / 4]) {
+      let A = 0; pos.forEach((p, i) => { const x = p - s; A += str[i] / sm * Math.max(bell(near1(x, 1)), .72 * bell(near1(x, 2)), .42 * bell(near1(x, 4)), .42 * bell(near1(x, 3))); });
+      const x0 = pos[0] - s, fb = Math.round(x0);
+      for (let k = fb; k < fb + n; k++) { let C = 0; cp.forEach(p => { const y = (p - s - k) / n; C += bell(Math.abs(y - Math.round(y)) * n * per); }); C = cp.length ? C / cp.length : 0;
+        const score = A + .9 * C * Math.min(1, cp.length / 3) + (k === fb && Math.abs(x0 - fb) * per < .05 ? .22 : 0) - .22 * Math.log2(60 / per / 104) ** 2;
+        if (!best || score > best.score) best = { score, per, B, k: k + s, at: at0 }; }
+    }
+  }
+  if (!best) return null; let { per, B, at, k } = best; if (at(k) > first + per * .2) k -= n;   // a pick-up: start a bar earlier
+  const z = at(k); if (!B) return { bpm: 60 / per, t0: z, map: null };
+  const map = []; for (let i = k; i < B.length + 1; i++) map.push(at(i) - z); return { bpm: 60 / per, t0: z, map };
+}
+// seconds <-> beats, with the first downbeat at 0
+const beatAt = (g, t) => { const m = g.map; if (!m) return t * g.bpm / 60; if (t < 0) return t / (m[1] - m[0]); for (let i = 1; i < m.length; i++) if (t < m[i]) return i - 1 + (t - m[i - 1]) / (m[i] - m[i - 1]); return m.length - 1 + (t - m[m.length - 1]) * g.bpm / 60; };
+const timeAt = (g, b) => { const m = g.map; if (!m) return b * 60 / g.bpm; const i = Math.floor(b); if (i < 0) return b * (m[1] - m[0]); return i < m.length - 1 ? m[i] + (b - i) * (m[i + 1] - m[i]) : m[m.length - 1] + (b - m.length + 1) * 60 / g.bpm; };
+// snap to sixteenths, or to triplets when the playing clearly swings. ticks are 480 to a beat
+function division(lists, g) { let a = 0, b = 0, n = 0; for (const ev of lists) for (const e of ev) { const p = beatAt(g, e.t), f = p - Math.floor(p); if (Math.min(f, 1 - f) < .09) continue; n++; a += Math.abs(p * 4 - Math.round(p * 4)) / 4; b += Math.abs(p * 3 - Math.round(p * 3)) / 3; } return n > 5 && b < a * .6 ? 3 : 4; }
+function snap(ev, g, div, mono) {
+  const u = 480 / div, out = []; for (const e of ev) { let p = Math.max(0, Math.round(beatAt(g, e.t) * div)) * u; const l = out[out.length - 1];
+    if (l && p <= l.p) { if (!mono) { for (const n of e.n) if (!l.n.some(q => n[0] >= 0 ? q[0] === n[0] : q[2] === n[2])) l.n = [...l.n, n]; l.src.push(e); continue; } if (Math.abs(beatAt(g, e.t) * 480 - l.p) < u * .8 && e.d < .12) { l.src.push(e); continue; } p = l.p + u; }
+    out.push({ p, end: Math.round(beatAt(g, e.t + e.d) * div) * u, n: e.n, v: e.v || 90, src: [e] }); }
+  out.forEach((e, i) => { const nx = out[i + 1]?.p ?? Infinity; if (mono ? nx - e.end <= u : true) e.end = Math.min(nx, mono ? nx : Math.max(e.end, e.p + 480)); e.end = Math.max(e.p + u, Math.min(e.end, nx, e.p + 480 * 8)); }); return out;
+}
+function midiFile({ name, grid, beats, tracks, marks = [] }) {
+  const vl = n => { const b = [n & 127]; while (n >>= 7) b.unshift(n & 127 | 128); return b; }, u32 = n => [n >>> 24, n >> 16 & 255, n >> 8 & 255, n & 255], str = s => [...new TextEncoder().encode(s)], meta = (t, d) => [255, t, ...vl(d.length), ...d];
+  const chunk = ev => { ev.sort((a, b) => a[0] - b[0] || a[1] - b[1]); let l = 0; const d = []; for (const [t, , m] of ev) { d.push(...vl(t - l), ...m); l = t; } d.push(0, 255, 47, 0); return [...str('MTrk'), ...u32(d.length), ...d]; };
+  const tempo = s => { const u = Math.round(s * 1e6); return meta(81, [u >> 16, u >> 8 & 255, u & 255]); }, head = [[0, 0, meta(3, str(name))], [0, 1, meta(88, [beats, 2, 24, 8])], [0, 1, tempo(grid.map ? grid.map[1] - grid.map[0] : 60 / grid.bpm)]];
+  if (grid.map) for (let i = 1; i < grid.map.length - 1; i++) head.push([i * 480, 1, tempo(grid.map[i + 1] - grid.map[i])]);
+  for (const m of marks) head.push([Math.max(0, Math.round(beatAt(grid, m) * 480)), 2, meta(6, str('Mark'))]);
+  const T = tracks.map((t, i) => { const e = [[0, 0, meta(3, str(t.name))]]; for (const x of t.ev) for (const m of new Set(x.n.map(q => q[2]))) e.push([x.p, 2, [144 | i, m, x.v]], [x.end, 1, [128 | i, m, 0]]); return chunk(e); });
+  return new Uint8Array([...str('MThd'), 0, 0, 0, 6, 0, 1, 0, T.length + 1, 480 >> 8, 480 & 255, ...chunk(head), ...T.flat()]);
+}
 
 // "F#m7/C#" -> chord parts, or null
 function parseChord(s) {
@@ -242,5 +306,5 @@ function parseChord(s) {
   const pc = (l, a) => mod(SH.indexOf(l.toUpperCase()) + (/[#♯]/.test(a) ? 1 : /[b♭]/.test(a) ? -1 : 0));
   return { root: pc(m[1], m[2] || ''), q: m[3] || '', bass: m[4] ? pc(m[4], m[5] || '') : null };
 }
-root.Riff = { shape, tab, tabText, TUNINGS, matchTuning, pitch, chords, chordName, keyName, noteName, parseChord, toMidi, hz };
+root.Riff = { chordNotes, shape, tab, tabText, tabLines, spots, findGrid, beatAt, timeAt, division, snap, midiFile, TUNINGS, matchTuning, pitch, chords, chordName, keyName, noteName, parseChord, toMidi, hz };
 })(typeof window === 'undefined' ? globalThis : window);

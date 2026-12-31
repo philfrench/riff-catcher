@@ -55,7 +55,7 @@ public class Files extends ContentProvider {
     }
 
     static String type(String name) {
-        return name.endsWith(".wav") ? "audio/x-wav" : name.endsWith(".txt") ? "text/plain" : name.endsWith(".apk") ? "application/vnd.android.package-archive" : "application/octet-stream";
+        return name.endsWith(".wav") ? "audio/x-wav" : name.endsWith(".mid") ? "audio/midi" : name.endsWith(".txt") ? "text/plain" : name.endsWith(".apk") ? "application/vnd.android.package-archive" : "application/octet-stream";
     }
 
     @Override public String getType(Uri u) { return type(String.valueOf(u.getLastPathSegment())); }
