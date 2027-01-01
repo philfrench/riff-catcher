@@ -39,10 +39,11 @@ import org.json.JSONObject;
 /** Riff Catcher: the page in assets/web, plus the microphone, Android's share sheet and in-app updates. */
 public class Main extends Activity {
     static final String REPO = "philfrench/riff-catcher", HOST = "appassets.androidplatform.net", HOME = "https://" + HOST + "/index.html";
-    static final int MIC = 1;
+    static final int MIC = 1, SONG = 2;
 
     private WebView web;
     private PermissionRequest asking;
+    private android.webkit.ValueCallback<Uri[]> choosing;
     private String apkUrl;
     private volatile boolean downloading;
     private boolean waitingToInstall;
@@ -103,6 +104,12 @@ public class Main extends Activity {
     }
 
     private class Chrome extends WebChromeClient {
+        @Override public boolean onShowFileChooser(WebView v, android.webkit.ValueCallback<Uri[]> cb, FileChooserParams p) {
+            if (choosing != null) choosing.onReceiveValue(null);
+            choosing = cb;
+            try { startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*"), SONG); } catch (Exception e) { choosing = null; return false; }
+            return true;
+        }
         @Override public void onPermissionRequest(final PermissionRequest r) {
             boolean mic = false;
             for (String k : r.getResources()) mic |= PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(k);
@@ -121,6 +128,13 @@ public class Main extends Activity {
         if (code != MIC || asking == null) return;
         if (hasMic()) grant(asking); else asking.deny();
         asking = null;
+    }
+
+    @Override protected void onActivityResult(int code, int result, Intent data) {
+        super.onActivityResult(code, result, data);
+        if (code != SONG || choosing == null) return;
+        choosing.onReceiveValue(result == RESULT_OK && data != null && data.getData() != null ? new Uri[] { data.getData() } : null);
+        choosing = null;
     }
 
     @Override public void onBackPressed() {

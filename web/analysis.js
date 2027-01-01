@@ -48,16 +48,11 @@ function pitch(buf, sr) {
   return r / (best + (den ? (a - c) / (2 * den) : 0));
 }
 
+const TW = {};
 function fft(re, im) {
-  const n = re.length;
-  for (let i = 1, j = 0; i < n; i++) { let b = n >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
-  for (let len = 2; len <= n; len <<= 1) {
-    const h = len >> 1, a = -2 * Math.PI / len, wr = Math.cos(a), wi = Math.sin(a);
-    for (let i = 0; i < n; i += len) { let cr = 1, ci = 0;
-      for (let k = i; k < i + h; k++) { const q = k + h, tr = re[q] * cr - im[q] * ci, ti = re[q] * ci + im[q] * cr;
-        re[q] = re[k] - tr; im[q] = im[k] - ti; re[k] += tr; im[k] += ti;
-        const c = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = c; } }
-  }
+  const n = re.length; let tw = TW[n]; if (!tw) { const c = new Float32Array(n / 2), d = new Float32Array(n / 2), r = new Uint32Array(n); for (let i = 0; i < n / 2; i++) { c[i] = Math.cos(2 * Math.PI * i / n); d[i] = -Math.sin(2 * Math.PI * i / n); } for (let i = 1, j = 0; i < n; i++) { let b = n >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; r[i] = j; } tw = TW[n] = { c, d, r }; }
+  const { c, d, r } = tw; for (let i = 1; i < n; i++) { const j = r[i]; if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+  for (let len = 2, st = n >> 1; len <= n; len <<= 1, st >>= 1) { const h = len >> 1; for (let i = 0; i < n; i += len) for (let k = i, q = i + h, t = 0; t < n / 2; k++, q++, t += st) { const wr = c[t], wi = d[t], a = re[q], b = im[q], x = a * wr - b * wi, y = a * wi + b * wr; re[q] = re[k] - x; im[q] = im[k] - y; re[k] += x; im[k] += y; } }
 }
 
 const QUAL = [['', [0,4,7], 0], ['m', [0,3,7], 0], ['7', [0,4,7,10], .05], ['maj7', [0,4,7,11], .055], ['m7', [0,3,7,10], .05],
@@ -78,7 +73,7 @@ const noteName = (pc, k) => (flats(k) ? FL : SH)[mod(pc)];
 const keyName = k => k ? noteName(k.root, k) + (k.minor ? ' minor' : ' major') : '';
 const chordName = (c, k, t = 0) => noteName(c.root + t, k) + c.q + (c.bass != null && c.bass !== c.root ? '/' + noteName(c.bass + t, k) : '');
 
-async function chords(data, sr, rest = () => 0) {
+async function chords(data, sr, rest = () => 0, o = {}) {
   // quarter rate, then 4096-point frames
   const D = 4, T = 48, h = new Float32Array(T + 1); let hs = 0;
   for (let i = 0; i <= T; i++) { const x = i - T / 2, c = .2; h[i] = (x ? Math.sin(Math.PI * c * x) / (Math.PI * x) : c) * (.5 - .5 * Math.cos(2 * Math.PI * (i + .5) / (T + 1))); hs += h[i]; }
@@ -116,17 +111,18 @@ async function chords(data, sr, rest = () => 0) {
     for (let k = 0; k < K; k++) if (a[k] > mx * .08) { ch[(k + LO) % 12] += a[k] * (k > 36 ? .5 : 1); if (bass[f] < 0 && k < 22 && a[k] > mx * .15 && y[k] > ym * .3) bass[f] = (k + LO) % 12; }
     if (!(f % 60)) await rest();
   }
+  const sg = o.song, hang = sg ? 11 : 5, wide = sg ? 4 : 2; if (sg) for (let f = 0; f < F; f++) { let m = 0; for (let i = 0; i < 12; i++) m = Math.max(m, raw[f][i]); if (m) for (let i = 0; i < 12; i++) raw[f][i] = Math.sqrt(raw[f][i] / m); }
   const S = STATES.length, total = new Array(12).fill(0), back = []; let sc = new Float32Array(S + 1);
   for (let f = 0; f < F; f++) {
     const c = new Float32Array(12), bs = new Float32Array(12); let e = 0;
-    for (let g = Math.max(0, f - 2); g <= Math.min(F - 1, f + 2); g++) { for (let i = 0; i < 12; i++) c[i] += raw[g][i]; if (bass[g] >= 0) bs[bass[g]] += .2; }
+    for (let g = Math.max(0, f - wide); g <= Math.min(F - 1, f + wide); g++) { for (let i = 0; i < 12; i++) c[i] += raw[g][i]; if (bass[g] >= 0) bs[bass[g]] += 1 / (2 * wide + 1); }
     for (let i = 0; i < 12; i++) { total[i] += c[i]; e += c[i] * c[i]; } e = Math.sqrt(e);
     const em = new Float32Array(S + 1), quiet = e < 1e-9;
-    for (let s = 0; s < S; s++) { const t = STATES[s]; let d = 0; if (!quiet) for (let i = 0; i < 12; i++) d += c[i] * t.v[i]; em[s] = quiet ? 0 : 10 * (d / e - t.pen + .07 * bs[t.r]); }
+    for (let s = 0; s < S; s++) { const t = STATES[s]; let d = 0; if (!quiet) for (let i = 0; i < 12; i++) d += c[i] * t.v[i]; em[s] = quiet ? 0 : 10 * (d / e - t.pen * (sg ? 1.7 : 1) - (sg && (t.q === '5' || t.q === 'dim') ? .1 : 0) + (sg ? .12 : .07) * bs[t.r]); }
     em[S] = quiet ? 10 : 5;
     let bi = 0; for (let s = 1; s <= S; s++) if (sc[s] > sc[bi]) bi = s;
     const ns = new Float32Array(S + 1), bk = new Uint8Array(S + 1);
-    for (let s = 0; s <= S; s++) { const stay = sc[s] >= sc[bi] - 5; bk[s] = stay ? s : bi; ns[s] = (stay ? sc[s] : sc[bi] - 5) + em[s]; }
+    for (let s = 0; s <= S; s++) { const stay = sc[s] >= sc[bi] - hang; bk[s] = stay ? s : bi; ns[s] = (stay ? sc[s] : sc[bi] - hang) + em[s]; }
     const base = Math.max(...ns); for (let s = 0; s <= S; s++) ns[s] -= base;
     sc = ns; back.push(bk);
   }
@@ -135,7 +131,7 @@ async function chords(data, sr, rest = () => 0) {
   let seg = []; for (let f = 0; f < F; f++) { const l = seg[seg.length - 1]; if (l && l.s === path[f]) l.b = f + 1; else seg.push({ s: path[f], a: f, b: f + 1 }); }
   const sec = H / r, out = [];
   for (const g of seg) { const l = out[out.length - 1], len = (g.b - g.a) * sec;
-    if (l && (g.s === l.s || len < .4 || (g.s === S && len < 1.2))) l.b = g.b; else out.push(g); }
+    if (l && (g.s === l.s || len < (sg ? .8 : .4) || (g.s === S && len < 1.2))) l.b = g.b; else out.push(g); }
   const key = total.some(v => v) ? findKey(total) : null;
   return { key, cents: Math.round(tune * 100), chords: out.filter(g => g.s < S).map(g => {
     const t = STATES[g.s], cnt = new Array(12).fill(0); let all = 0; for (let f = g.a; f < g.b; f++) if (bass[f] >= 0) { cnt[bass[f]]++; all++; }
@@ -156,7 +152,7 @@ function notesIn(x, r, a, b, tune) {
   const hi = Math.floor(2200 * N / r), m = new Float32Array(hi + 2), y = new Float32Array(B_); let mx = 0; for (let i = 0; i < hi + 2; i++) { m[i] = Math.hypot(re[i], im[i]); if (m[i] > mx) mx = m[i]; }
   for (let i = Math.ceil(62 * N / r); i <= hi; i++) if (m[i] > m[i - 1] && m[i] >= m[i + 1] && m[i] > mx * .03) { const p = m[i - 1], c = m[i + 1], d = .5 * (p - c) / (p - 2 * m[i] + c || 1), k = Math.round(toMidi((i + d) * r / N) - tune) - LO_; if (k >= 0 && k < B_) y[k] = Math.max(y[k], m[i]); }
   const v = new Float32Array(K_).fill(1); for (let it = 0; it < 50; it++) { const z = new Float32Array(B_); for (let k = 0; k < K_; k++) for (const [b, w] of DICT[k]) z[b] += w * v[k]; for (let k = 0; k < K_; k++) { let p = 0, q = 1e-6; for (const [b, w] of DICT[k]) { p += w * y[b]; q += w * z[b]; } v[k] *= p / q; } }
-  for (let k = 0; k < K_; k++) out[k] = y[k] > mx * .04 ? v[k] : 0; return out;
+  for (let k = 0; k < K_; k++) out[k] = y[k] > mx * .04 ? v[k] : 0; out.y = y; return out;
 }
 async function onsets(data, sr, rest) {
   const N = 1024, H = 480, F = Math.floor(data.length / H), w = hann(N), fl = new Float32Array(F), en = new Float32Array(F); let prev = new Float32Array(200), pk = 0;
@@ -192,22 +188,35 @@ async function lead(data, sr, o, rest) {
 const MORE = { add9: [0,2,4,7], 9: [0,2,4,10], 6: [0,4,7,9], m6: [0,3,7,9], m9: [0,2,3,10], maj9: [0,2,4,11], aug: [0,4,8], '+': [0,4,8], dim7: [0,3,6,9], m7b5: [0,3,6,10], '7sus4': [0,5,7,10], sus: [0,5,7], madd9: [0,2,3,7], M7: [0,4,7,11], min: [0,3,7], maj: [0,4,7] };
 const chordNotes = c => MORE[c.q] || QUAL.find(q => q[0] === c.q)?.[1] || [0, 4, 7];
 // best playable shape for a chord, given what was heard
+const OPEN = { G: '320003', C: 'x32010', D: 'xx0232', E: '022100', A: 'x02220', Em: '022000', Am: 'x02210', Dm: 'xx0231', F: '133211', G7: '320001', C7: 'x32310', D7: 'xx0212', E7: '020100', A7: 'x02020', B7: 'x21202', Em7: '022030', Am7: 'x02010', Dm7: 'xx0211', Cmaj7: 'x32000', Dmaj7: 'xx0222', Gmaj7: '320002', Amaj7: 'x02120', Emaj7: '021100', Fmaj7: 'xx3210', Dsus2: 'xx0230', Dsus4: 'xx0233', Asus2: 'x02200', Asus4: 'x02230', Esus4: '022200', Cadd9: 'x32030', E5: '022xxx', A5: 'x022xx', D5: 'xx023x' };
+const BARE = { '': ['022100', 'x02220'], m: ['022000', 'x02210'], 7: ['020100', 'x02020'], m7: ['020000', 'x02010'], maj7: ['021100', 'x02120'], sus4: ['022200', 'x02230'], sus2: [null, 'x02200'], 5: ['022xxx', 'x022xx'], dim: [null, 'x0121x'] };
+// the shape people really use, when the strings are a standard tuning at any pitch
+function usual(c, o) { const d = o.strings[0] - 40; if ([40,45,50,55,59,64].some((v, i) => o.strings[i] !== v + d) || (c.bass != null && c.bass !== c.root)) return; const r = mod(c.root - d - o.capo), p = (t, k) => [...t].map(v => v === 'x' ? -1 : +v + k), op = OPEN[SH[r] + c.q]; if (op) return p(op, 0); const b = BARE[c.q]; if (!b) return; const e = mod(r - 4), a = mod(r - 9); return b[0] && e <= a ? p(b[0], e) : p(b[1], a); }
 function shape(c, sal, o) {
-  const iv = MORE[c.q] || QUAL.find(q => q[0] === c.q)?.[1]; if (!iv) return null; const pcs = new Set(iv.map(i => mod(c.root + i))), mx = Math.max(...sal) || 1, want = c.bass ?? c.root; if (c.bass != null) pcs.add(mod(c.bass)); let best = null;
-  for (let w = 0; w <= 9; w++) for (let lowS = 0; lowS < 4; lowS++) {
-    const fr = [], used = new Set(); let sc = 0;
-    for (let s = 0; s < 6; s++) { if (s < lowS) { fr.push(-1); continue; } let b = [-.05, -1];
-      for (const f of w ? [0, w, w + 1, w + 2, w + 3] : [0, 1, 2, 3]) { const m = o.strings[s] + o.capo + f; if (!pcs.has(mod(m)) || (s === lowS && mod(m) !== want)) continue; const v = Math.min(1, (sal[m - LO_] || 0) / mx * 1.6) * (used.has(m) ? 0 : 1) + .22 - f * .03 - (w > 1 && !f ? .12 : 0); if (v > b[0]) b = [v, f]; }
-      if (b[1] < 0) sc -= .3; else { used.add(o.strings[s] + o.capo + b[1]); sc += b[0]; } fr.push(b[1]); }
-    const on = fr.filter(f => f > 0), min = Math.min(...on), fing = on.length > 4 || on.filter(f => f === min).length > 2 ? 1 + on.filter(f => f > min).length : on.length;
-    if (fr[lowS] < 0 || fing > 4) continue; const got = new Set(fr.map((f, s) => f < 0 ? -1 : mod(o.strings[s] + o.capo + f))); sc -= [...pcs].filter(p => !got.has(p)).length * .8 + w * .16 + fing * .05;
-    if (!best || sc > best.sc) best = { sc, fr };
+  if (!sal.some(v => v > 0)) { const u = usual(c, o); if (u) return u; }
+  const iv = MORE[c.q] || QUAL.find(q => q[0] === c.q)?.[1]; if (!iv) return null; const pcs = new Set(iv.map(i => mod(c.root + i))), mx = Math.max(...sal), want = mod(c.bass ?? c.root); if (c.bass != null) pcs.add(mod(c.bass)); const own = new Set(pcs), pool = []; if (mx > 0) sal.forEach((v, k) => { if (v > mx * .45 && k < 32) pcs.add(mod(k + LO_)); });
+  let lo = -1; if (mx > 0) for (let k = 0; k < 30 && lo < 0; k++) if (sal[k] > mx * .3 && k + LO_ >= o.strings[0] + o.capo && pcs.has(mod(k + LO_))) lo = k + LO_;
+  const heardPc = p => !(mx > 0) || [...sal].some((v, k) => v > mx * .2 && mod(k + LO_) === p), S = m => mx > 0 ? Math.min(1, (sal[m - LO_] || 0) / mx * 1.6) : .3; let top = 200; if (mx > 0) { top = 0; sal.forEach((v, k) => { if (v > mx * .07) top = k + LO_; }); }
+  for (let w = 0; w <= 10; w++) for (let low = 0; low < 4; low++) {
+    let beam = [{ fr: new Array(low).fill(-1), got: new Set(), sc: 0 }];
+    for (let s = low; s < 6; s++) { const nx = [], base = o.strings[s] + o.capo;
+      for (const q of beam) { if (s > low) nx.push({ fr: [...q.fr, -1], got: q.got, sc: q.sc - (base > top + 2 || q.hush ? 0 : .16), hush: base > top + 2 || q.hush });
+        for (const f of w ? [0, w, w + 1, w + 2, w + 3] : [0, 1, 2, 3]) { const m = base + f; if (!pcs.has(mod(m)) || (s === low && mod(m) !== want && m !== lo) || m < lo || q.hush || m > top + 2) continue; const nu = !q.got.has(m); nx.push({ fr: [...q.fr, f], got: nu ? new Set(q.got).add(m) : q.got, sc: q.sc + (nu ? S(m) * (q.got.has(m - 12) || q.got.has(m - 24) ? .3 : 1) : 0) + (s === low && m === lo ? .4 : 0) + .1 - (f && w > 1 ? 0 : f * .012) - (w > 1 && !f ? .03 : 0), hush: false }); } }
+      beam = nx.sort((a, b) => b.sc - a.sc).slice(0, 24); if (!beam.length) break; }
+    for (const q of beam) { const on = q.fr.filter(f => f > 0), min = Math.min(...on), opened = q.fr.some((f, s) => f === 0 && s > q.fr.findIndex(v => v > 0)), bar = on.length > 1 && !opened && on.filter(f => f === min).length > 1, fing = bar ? 1 + on.filter(f => f > min).length : on.length; if (fing > 4 || q.fr.filter(f => f >= 0).length < 2) continue;
+      const pc = new Set([...q.got].map(mod)); let sc = q.sc - [...pcs].filter(p => !pc.has(p)).reduce((a, p) => a + (heardPc(p) ? .5 : .1), 0) - fing * .07 - (on.length ? (min > 1 ? min : 0) * (fing < 2 ? .03 : .13) : 0); sc -= [...pc].filter(p => !own.has(p)).length * .25; pool.push({ sc, fr: q.fr, ms: [...q.got], ease: fing * .02 + (on.length ? (min > 1 ? min : 0) * (fing < 2 ? .007 : .014) : 0) + (on.length && Math.max(...on) > 5 && q.fr.includes(0) ? .07 : 0) + (mod(o.strings[low] + o.capo + q.fr[low]) === want ? 0 : .06) + q.fr.slice(low).filter((f, i, a) => f < 0 && a.slice(i).some(v => v >= 0)).length * .05 + [...pc].filter(p => !own.has(p)).length * .03 + q.fr.slice(low).filter(f => f < 0).length * .02 }); }
   }
-  return best?.fr;
+  if (!pool.length) return undefined; pool.sort((a, b) => b.sc - a.sc); if (!(mx > 0)) return pool.map(q => ({ fr: q.fr, k: q.sc - q.ease * 9 - (q.fr.some(f => f === 0) ? 0 : .12) - (q.fr.length && q.fr.findIndex(f => f >= 0) > 2 ? .1 : 0) })).sort((a, b) => b.k - a.k)[0].fr; if (!sal.y) return pool[0].fr;
+  // of the likely ones, take the shape whose notes, overtones and all, best explain what was heard
+  const y = sal.y.map(v => v ** .6); let yy = 1e-9; for (const v of y) yy += v * v; let best = null; const seen = new Set();
+  for (const q of pool.slice(0, 400)) { const key = q.fr.join(); if (seen.has(key)) continue; seen.add(key); const ms = q.ms.map(m => m - LO_).filter(k => k >= 0 && k < K_), a = ms.map(() => 1); let z;
+    for (let it = 0; it <= 25; it++) { z = new Float32Array(B_); ms.forEach((k, i) => { for (const [b, w] of DICT[k]) z[b] += w ** .8 * a[i]; }); if (it < 25) ms.forEach((k, i) => { let p = 0, r = 1e-6; for (const [b, w] of DICT[k]) { p += w ** .8 * y[b]; r += w ** .8 * z[b]; } a[i] *= p / r; }); }
+    let e = 0; for (let b = 0; b < B_; b++) e += (y[b] - z[b]) ** 2; const am = Math.max(...a), idle = a.filter(v => v < am * .12).length, sc = e / yy + q.ease + idle * .03 - q.sc * .02; if (!best || sc < best.sc) best = { sc, fr: q.fr }; }
+  return best.fr;
 }
 async function rhythm(data, sr, o, rest) {
-  const x = lowRate(data), r = sr / 4, { on } = await onsets(data, sr, rest), tune = (o.cents || 0) / 100, end = data.length / sr, out = [];
-  const shapes = o.piano ? [] : o.chords.map(c => { const a = Math.round((c.t + .05) * r), L = Math.round(c.d * r), sum = new Float32Array(K_); for (let k = 0; k < 4; k++) notesIn(x, r, a + Math.round(L * k / 4), a + Math.round(L * k / 4) + 4096, tune).forEach((v, i) => sum[i] += v); return shape(c, sum, o); });
+  const x = lowRate(data), r = sr / 4, { on } = await onsets(data, sr, rest), tune = (o.cents || 0) / 100, end = data.length / sr, out = [], low = [];
+  const full = [], shapes = o.piano ? [] : o.chords.map((c, ci) => { const a = Math.round((c.t + .05) * r), L = Math.round(c.d * r), sum = new Float32Array(K_); for (let k = 0; k < 4; k++) notesIn(x, r, a + Math.round(L * k / 4), a + Math.round(L * k / 4) + 4096, tune).forEach((v, i, all) => { sum[i] += v; if (!i) for (let b = 0; b < B_; b++) (sum.y ??= new Float32Array(B_))[b] += all.y?.[b] || 0; }); const big = Math.max(...sum); let k = 0; sum.forEach((v, i) => { if (v > big * .25 && !sum.some((u, j) => u > big * .25 && j < i && i - j === 12)) k++; }); full[ci] = k > 1; return o.song ? shape(c, new Float32Array(K_), o) : shape(c, sum, o); });
   for (let i = 0; i < on.length; i++) {
     const t = on[i], nx = on[i + 1] ?? end, A = Math.round((t + .015) * r), aft = notesIn(x, r, A, Math.min(A + 4096, Math.round(nx * r)), tune), pv = i ? on[i - 1] : 0, bE = Math.round((t - .012) * r), bef = notesIn(x, r, Math.max(Math.round((pv + .015) * r), bE - 4096), bE, tune);
     let mx = 0; const up = aft.map((v, k) => { const u = Math.max(0, v - bef[k] * .9); if (u > mx) mx = u; return u; }); if (!mx) continue; await rest();
@@ -217,17 +226,20 @@ async function rhythm(data, sr, o, rest) {
     // overtones of a lower note, or of one still ringing, are not notes he played
     const wide = ns.length >= 3, over = (m, l, from) => HARM.some(h => h >= from && Math.abs(m - l - h) <= (h > 24 ? 1 : 0)), big = Math.max(...aft), keep = [];
     for (const q of ns) if (!keep.some(k => over(q[0], k[0], 12)) && !aft.some((v, k) => v > big * .3 && over(q[0], k + LO_, 24))) keep.push(q);
+    const ring = []; let ua = 0, aa = 1e-9; aft.forEach((v, k) => { aa += v; ua += up[k]; if (v > big * .25 && !ring.some(q => over(k + LO_, q, 12))) ring.push(k + LO_); }); const all = ring.length > 2 && ua > aa * .5;
     ns = keep;
+    for (const [m] of ns) if (m < o.strings[0] + o.capo) low.push(m);
     const used = new Set(), pos = sh ? Math.max(0, ...sh) : 2, n = [];
     for (const [m] of ns.sort((a, b) => a[0] - b[0])) { const c = spots(m, o).filter(q => !used.has(q[0])).sort((a, b) => { const k = ([s, f]) => (sh && sh[s] === f ? -5 : 0) + (f ? Math.abs(f - pos) * .5 : .2) + f * .1; return k(a) - k(b); })[0]; if (c && c[1] < 16) { used.add(c[0]); n.push([...c, m]); } }
-    if (n.length) out.push({ t, d, n, ci, wide: wide && ns.length > 1 });
+    if (n.length) out.push({ t, d, n, ci, wide: (wide && ns.length > 1) || all });
   }
-  o.chords.forEach((c, i) => { const e = out.filter(v => v.ci === i), sh = shapes[i]; if (sh && e.filter(v => v.wide).length * 2 >= e.length) e.forEach(v => v.n = sh.map((f, s) => [s, f, o.strings[s] + o.capo + f]).filter(q => q[1] >= 0)); });
-  return out.map(({ t, d, n }) => ({ t, d, n }));
+  o.chords.forEach((c, i) => { const e = out.filter(v => v.ci === i), sh = shapes[i]; const hits = {}; e.forEach(v => new Set(v.n.map(q => q[2])).forEach(m => hits[m] = (hits[m] || 0) + 1)); const one = e.length > 2 && full[i] && Math.max(...Object.values(hits)) >= e.length * .6;
+    if (sh && (o.song || one || e.filter(v => v.wide).length * 2 >= e.length)) e.forEach(v => v.n = sh.map((f, s) => [s, f, o.strings[s] + o.capo + f]).filter(q => q[1] >= 0)); });
+  const res = out.map(({ t, d, n }) => ({ t, d, n })), md = low.sort((a, b) => a - b)[low.length >> 1]; if (low.length >= 3 && low.length > on.length * .1 && low.filter(m => m === md).length * 2 > low.length) res.low = md; return res;
 }
 // written out as lines of tab. o: { grid, beats, div, mono } for bars, or no grid for free time. at = where each note group sits, for tapping
 function tabLines(ev, strings, o, width, k) {
-  const names = strings.map(m => noteName(m, k)), pad = Math.max(...names.map(n => n.length)), cells = []; if (!ev.length) return [];
+  o = o || {}; const names = strings.map(m => noteName(m, k)), pad = Math.max(...names.map(n => n.length)), cells = []; if (!ev.length) return [];
   const col = n => { const c = new Array(6).fill(''); n.forEach(([s, f]) => { if (s >= 0) c[s] = String(f); }); const w = Math.max(1, ...c.map(v => v.length)); return c.map(v => v.padEnd(w, '-')); };
   if (o.grid) { const u = 480 / o.div, per = o.beats * o.div, sn = snap(ev, o.grid, o.div, o.mono), slot = new Map(sn.map(e => [Math.round(e.p / u), e])), bars = Math.floor(Math.max(...slot.keys()) / per) + 1;
     for (let b = 0; b < bars; b++) { const c = { l: new Array(6).fill(''), at: [], bar: b + 1 }; for (let q = 0; q < per; q++) { const v = slot.get(b * per + q); if (v) { const x = col(v.n); c.at.push({ x: c.l[0].length, w: x[0].length, e: v.src }); c.l = c.l.map((l, i) => l + x[i] + (x[0].length < 2 ? '-' : '')); } else c.l = c.l.map(l => l + (per > 12 && q % 2 && !slot.get(b * per + q - 1) ? '-' : '--')); } c.l = c.l.map(l => l + '|'); cells.push(c); } }
@@ -295,16 +307,126 @@ function midiFile({ name, grid, beats, tracks, marks = [] }) {
   const chunk = ev => { ev.sort((a, b) => a[0] - b[0] || a[1] - b[1]); let l = 0; const d = []; for (const [t, , m] of ev) { d.push(...vl(t - l), ...m); l = t; } d.push(0, 255, 47, 0); return [...str('MTrk'), ...u32(d.length), ...d]; };
   const tempo = s => { const u = Math.round(s * 1e6); return meta(81, [u >> 16, u >> 8 & 255, u & 255]); }, head = [[0, 0, meta(3, str(name))], [0, 1, meta(88, [beats, 2, 24, 8])], [0, 1, tempo(grid.map ? grid.map[1] - grid.map[0] : 60 / grid.bpm)]];
   if (grid.map) for (let i = 1; i < grid.map.length - 1; i++) head.push([i * 480, 1, tempo(grid.map[i + 1] - grid.map[i])]);
-  for (const m of marks) head.push([Math.max(0, Math.round(beatAt(grid, m) * 480)), 2, meta(6, str('Mark'))]);
+  for (const [t, n] of marks) head.push([Math.max(0, Math.round(beatAt(grid, t) * 480)), 2, meta(6, str(n))]);
   const T = tracks.map((t, i) => { const e = [[0, 0, meta(3, str(t.name))]]; for (const x of t.ev) for (const m of new Set(x.n.map(q => q[2]))) e.push([x.p, 2, [144 | i, m, x.v]], [x.end, 1, [128 | i, m, 0]]); return chunk(e); });
   return new Uint8Array([...str('MThd'), 0, 0, 0, 6, 0, 1, 0, T.length + 1, 480 >> 8, 480 & 255, ...chunk(head), ...T.flat()]);
 }
 
+// ---- clean up: slice at each hit and put the slices on the bars. Nothing is stretched or re-pitched ----
+function attack(d, sr, t) { // the steepest rise near a rough onset
+  const H = Math.round(sr * .0015), i0 = Math.max(0, Math.round((t - .03) * sr)), n = Math.round(.055 * sr / H), e = new Float32Array(n + 2); for (let k = 0; k < n + 2; k++) { let s = 0; for (let j = 0; j < H; j++) { const v = d[i0 + k * H + j] || 0; s += v * v; } e[k] = Math.sqrt(s / H); }
+  let b = -1, bi = 0; for (let k = 2; k < n; k++) { const v = Math.max(e[k], e[k + 1]) - Math.max(e[k - 1], e[k - 2]); if (v > b) { b = v; bi = k; } } return (i0 + bi * H) / sr;
+}
+async function cleanUp(d, sr, g, o, rest = () => 0) { // o: bpm, div, tight 0..1
+  const { on } = await onsets(d, sr, rest), pre = Math.round(.004 * sr), xf = Math.round(.003 * sr), A = [], per = 60 / o.bpm;
+  const lv = (x, n) => { let e = 1e-9; const i = Math.round(x * sr); for (let j = i; j < i + n; j++) e += (d[j] || 0) ** 2; return Math.sqrt(e / n); }, W = Math.round(.02 * sr);
+  for (const t of on) { const a = attack(d, sr, t); if (A.length && a < A[A.length - 1].a + .05 || lv(a + .002, W) < lv(a - .024, W) * 1.08) continue; const b = beatAt(g, a), q = Math.max(0, Math.round(b * o.div) / o.div), l = A[A.length - 1]; if (l && q <= l.q) continue; const T = (q + (1 - o.tight) * (b - q)) * per; if (l && T - l.T < .05) continue; A.push({ a, q, T: Math.max(0, T) + .004 }); }
+  if (!A.length) return null; const S = A.map(x => Math.max(0, Math.round(x.a * sr) - pre)), D = A.map(x => Math.round(x.T * sr) - pre), out = new Float32Array(D[D.length - 1] + d.length - S[S.length - 1]);
+  for (let i = S[0] - 1, j = D[0] - 1 + xf; i >= 0 && j >= 0; i--, j--) out[j] = d[i + xf] || 0;
+  let moved = 0;
+  for (let i = 0; i < S.length; i++) {
+    const last = i === S.length - 1, L = (last ? d.length : S[i + 1]) - S[i], need = last ? L : D[i + 1] - D[i] + xf, p = new Float32Array(need), n = Math.min(L, need); p.set(d.subarray(S[i], S[i] + n)); moved += Math.abs((D[i] - S[i]) / sr - (A[i].q * per - timeAt(g, A[i].q)));
+    if (need > L) { // carry the ring on by repeating its last few cycles, matched so it doesn't click
+      const w = Math.min(480, L >> 2), lo = Math.round(.012 * sr), hi = Math.min(Math.round(.045 * sr), (L >> 1) - w); let P = lo, b = -1; if (hi > lo) for (let k = lo; k < hi; k += 2) { let x = 0, y = 1e-9, z = 1e-9; for (let j = 0; j < w; j += 2) { const u = p[L - 1 - j], v = p[L - 1 - j - k]; x += u * v; y += u * u; z += v * v; } const c = x / Math.sqrt(y * z); if (c > b) { b = c; P = k; } }
+      for (let j = L; j < need; j++) { const f = 1 - (j - L) / (sr * .25); p[j] = j - P >= 0 ? p[j - P] * (j - L > sr * .1 ? Math.max(0, f) ** (1 / 400) : 1) : 0; } if (need - L > sr * .1) for (let j = L; j < need; j++) p[j] *= Math.max(0, 1 - (j - L) / (need - L)); }
+    for (let j = 0; j < need; j++) { const k = D[i] + j; if (k < 0 || k >= out.length) continue; if (j < xf) out[k] = out[k] * (1 - j / xf) + p[j] * j / xf; else out[k] = p[j]; } if (!(i % 40)) await rest();
+  }
+  return { data: out, slices: S.length, moved: moved / S.length };
+}
+
+// ---- take the backing out of a lead recorded off the phone's speaker. ref is exactly what was played, so find how it
+// reached the mic (delay, speaker and room), subtract that, then duck what little is left where the backing was loud ----
+// small steps, so the browser can optimise each one
+function kMul(yr, yi, xr, xi, hr, hi) { for (let k = 0; k < yr.length; k++) { const a = xr[k], b = xi[k], c = hr[k], d = hi[k]; yr[k] += a * c - b * d; yi[k] += a * d + b * c; } }
+function kPow(s, pc, xr, xi) { for (let k = 0; k < s.length; k++) s[k] += pc[k] * (xr[k] * xr[k] + xi[k] * xi[k]); }
+function kErr(E, e, ei, first) { for (let k = 0; k < E.length; k++) { const p = e[k] * e[k] + ei[k] * ei[k]; E[k] = first ? p : .8 * E[k] + .2 * p; } }
+function kStep(gr, gi, xr, xi, e, ei, pc, s, E, hr, hi) { for (let k = 0; k < gr.length; k++) { const a = xr[k], b = xi[k], m = pc[k] / (s[k] * .5 + 2 * E[k] + 1e-9); gr[k] = m * (a * e[k] + b * ei[k]); gi[k] = m * (b * e[k] - a * ei[k]); const q = 1 - Math.min(.9, m * (a * a + b * b) * .5), v = q * pc[k] + 2e-5 * (hr[k] * hr[k] + hi[k] * hi[k]); pc[k] = v > 1e-7 ? v : 1e-7; } }
+function kHalf(gr, gi, B) { const M = gr.length; for (let i = 0; i < B; i++) { gr[i] /= M; gi[i] = 0; } gr.fill(0, B); gi.fill(0, B); }
+function kAdd(hr, hi, gr, gi) { for (let k = 0; k < hr.length; k++) { hr[k] += gr[k]; hi[k] += gi[k]; } }
+function kNeg(a) { for (let k = 0; k < a.length; k++) a[k] = -a[k]; }
+function kTail(tl, er, ei) { for (let k = 0; k < tl.length; k++) { const p = er[k] * er[k] + ei[k] * ei[k], q = tl[k] * .8; tl[k] = p > q ? p : q + 1e-20; } }
+function kDuck(g, pg, sr, si, tl, lk) { const n = g.length, L = n - 1; for (let k = 0; k < n; k++) { let a = 1e-12, b = 0; for (let j = k ? k - 1 : 0, z = k < L ? k + 1 : L; j <= z; j++) { a += sr[j] * sr[j] + si[j] * si[j]; b += tl[j]; } const r = 1 - lk[k] * b / a * 1.6, v = Math.max(.12, r > 0 ? Math.sqrt(r) : 0), w = pg[k] * .55; g[k] = v > w ? v : w; } }
+function kWhite(aR, aI, a, b, c, d, lo, hi) { for (let k = lo; k < hi; k++) { const x = a[k] * c[k] + b[k] * d[k], y = b[k] * c[k] - a[k] * d[k], m = Math.pow(x * x + y * y, .375) + 1e-9; aR[k] += x / m; aI[k] += y / m; } }
+async function unbleed(mic, ref, sr, rest = () => 0) {
+  // a whisper of noise: true digital silence makes the maths crawl
+  const dz = a => { const b = new Float32Array(a.length); let s = 1; for (let i = 0; i < b.length; i++) { s = s * 16807 % 2147483647; b[i] = a[i] + (s / 2147483647 - .5) * 2e-6; } return b; }; mic = dz(mic); ref = dz(ref);
+  const n = mic.length, out = Float32Array.from(mic); let er = 0; for (const v of ref) er += v * v; if (n < sr * 2 || er / n < 1e-8) return null;
+  // 1. delay, from the whitened cross-correlation
+  const N = 32768, R2 = N >> 1, acR = new Float64Array(N), acI = new Float64Array(N), get = (a, o, w) => { const re = new Float32Array(N), im = new Float32Array(N); for (let i = 0; i < N; i++) re[i] = (a[o + i] || 0) * w[i]; fft(re, im); return [re, im]; }, W = hann(N);
+  for (let o = 0; o + N / 2 < n; o += R2) { const [a, b] = get(mic, o, W), [c, d] = get(ref, o, W); kWhite(acR, acI, a, b, c, d, Math.round(150 * N / sr), Math.round(7000 * N / sr)); await rest(); }
+  const re = Float32Array.from(acR), im = Float32Array.from(acI); for (let k = 1; k < N / 2; k++) { re[N - k] = re[k]; im[N - k] = -im[k]; } for (let k = 0; k < N; k++) im[k] = -im[k]; fft(re, im);
+  let lag = 0, pk = 0, sq = 0; const mxl = Math.round(.4 * sr); for (let i = 0; i < mxl; i++) { const v = Math.abs(re[i]); sq += v * v; if (v > pk) { pk = v; lag = i; } } const sharp = pk / Math.sqrt(sq / mxl); if (sharp < 9) return { lag: null, sharp };
+  // step back to where the sound first arrives, not the loudest reflection
+  for (let i = Math.max(0, lag - 240); i < lag; i++) if (Math.abs(re[i]) > pk * .6) { lag = i; break; }
+  // 2. the path itself, a partitioned filter that keeps adapting, run twice so the start is clean too
+  const B = 1024, M = 2048, P = 5, off = Math.max(0, lag - 96), Hr = Array.from({ length: P }, () => new Float32Array(M)), Hi = Array.from({ length: P }, () => new Float32Array(M)), Pw = new Float32Array(M), echo = new Float32Array(n), Pc = Array.from({ length: P }, () => new Float32Array(M).fill(1)), Ee = new Float32Array(M);
+  for (let pass = 0; pass < (n > sr * 15 ? 2 : 3); pass++) {
+    const Xr = [], Xi = []; for (let o = 0; o < n; o += B) {
+      const xr = new Float32Array(M), xi = new Float32Array(M); for (let i = 0; i < M; i++) { const j = o - B + i - off; xr[i] = j >= 0 ? ref[j] || 0 : 0; } fft(xr, xi); Xr.unshift(xr); Xi.unshift(xi); if (Xr.length > P) { Xr.pop(); Xi.pop(); }
+      const yr = new Float32Array(M), yi = new Float32Array(M); for (let p = 0; p < Xr.length; p++) kMul(yr, yi, Xr[p], Xi[p], Hr[p], Hi[p]); kNeg(yi); fft(yr, yi);
+      const e = new Float32Array(M), ei = new Float32Array(M); for (let i = 0; i < B && o + i < n; i++) { const y = yr[B + i] / M; echo[o + i] = y; e[B + i] = mic[o + i] - y; } fft(e, ei);
+      // Kalman step: trust the error less where the lead itself is loud
+      kErr(Ee, e, ei, !o && !pass); const den = new Float32Array(M); for (let p = 0; p < Xr.length; p++) kPow(den, Pc[p], Xr[p], Xi[p]);
+      for (let p = 0; p < Xr.length; p++) { const gr = new Float32Array(M), gi = new Float32Array(M); kStep(gr, gi, Xr[p], Xi[p], e, ei, Pc[p], den, Ee, Hr[p], Hi[p]); fft(gr, gi); kHalf(gr, gi, B); fft(gr, gi); kAdd(Hr[p], Hi[p], gr, gi); }
+      if (!((o / B) % 24)) await rest();
+    }
+  }
+  let em = 0, ee = 0; for (let i = 0; i < n; i++) { out[i] = mic[i] - echo[i]; em += mic[i] ** 2; ee += echo[i] ** 2; } const share = 10 * Math.log10(ee / (em + 1e-12) + 1e-9);
+  // 3. residual: in each band, how much of the echo is typically left over, then duck by that much only
+  const F = 2048, Hp = 512, w = hann(F), bands = 40, be = k => Math.min(bands - 1, Math.floor(bands * Math.log2(1 + k / 6) / Math.log2(1 + F / 12))), nf = Math.floor((n - F) / Hp) + 1; if (nf < 4) return { lag, share, data: out, sharp };
+  const spec = (a, o) => { const re = new Float32Array(F), im = new Float32Array(F); for (let i = 0; i < F; i++) re[i] = a[o + i] * w[i]; fft(re, im); return [re, im]; }, bp = ([a, b]) => { const v = new Float32Array(bands); for (let k = 1; k < F / 2; k++) v[be(k)] += a[k] * a[k] + b[k] * b[k]; return v; }, ratio = Array.from({ length: bands }, () => []);
+  for (let f = 0; f < nf; f += 2) { const a = bp(spec(out, f * Hp)), b = bp(spec(echo, f * Hp)); for (let k = 0; k < bands; k++) if (b[k] > 1e-7) ratio[k].push(a[k] / b[k]); if (!(f % 80)) await rest(); }
+  const leak = ratio.map(r => r.length > 20 ? Math.min(.25, r.sort((x, y) => x - y)[Math.floor(r.length * .08)] * 2.2) : .05), y = new Float32Array(n), nm = new Float32Array(n); let pg = null, tail = null;
+  const lk = Float32Array.from({ length: F / 2 + 1 }, (_, k) => leak[be(k)]), tl = new Float32Array(F / 2 + 1); pg = new Float32Array(F / 2 + 1);
+  for (let f = 0; f < nf; f++) { const o = f * Hp, S = spec(out, o), E = spec(echo, o), g = new Float32Array(F / 2 + 1); kTail(tl, E[0], E[1]); kDuck(g, pg, S[0], S[1], tl, lk); pg = g;
+    for (let k = 0; k < F; k++) { const q = g[k <= F / 2 ? k : F - k]; S[0][k] *= q; S[1][k] *= -q; } fft(S[0], S[1]); for (let i = 0; i < F; i++) { y[o + i] += S[0][i] / F * w[i]; nm[o + i] += w[i] * w[i]; } if (!(f % 60)) await rest(); }
+  for (let i = 0; i < n; i++) if (nm[i] > .3) y[i] /= nm[i]; else y[i] = out[i];
+  return { lag, share, data: y, sharp };
+}
+// ---- a capo that turns the song into easy open shapes ----
+const EASY = { G: 0, C: 0, D: 0, Em: 0, Am: 0, E: 0, A: 0, Dm: .1, G7: .2, C7: .4, D7: .1, E7: .1, A7: .1, B7: .35, Em7: 0, Am7: 0, Dm7: .2, Cmaj7: 0, Dmaj7: .1, Amaj7: .2, Gmaj7: .2, Dsus2: 0, Dsus4: 0, Asus2: 0, Asus4: 0, Esus4: .1, Gsus4: .3, Csus2: .3, F: .65, Fmaj7: .15 };
+function capoIdeas(list, shift = 0) { // list: chords with lengths
+  const all = list.reduce((a, c) => a + c.d, 0) || 1, out = []; for (let k = 0; k <= 7; k++) { let cost = k * .035; const un = new Map(); for (const c of list) { const sn = SH[mod(c.root - k - shift)], n = ({ 'A#': 'Bb', 'D#': 'Eb', 'G#': 'Ab' }[sn] || sn) + c.q, v = EASY[n] ?? (c.q === '5' ? .3 : 1); cost += v * c.d / all; un.set(n, v); } const hard = [...un.values()].filter(v => v > .6).length; out.push({ capo: k, cost: cost + hard * .08, shapes: [...un.keys()], hard }); }
+  return out.sort((a, b) => a.cost - b.cost);
+}
+
+// ---- sections: which runs of bars belong together ----
+function findSections(chords, g, dur, loud) { // loud(t0, t1) -> level in dB
+  const n = Math.max(1, Math.round(beatAt(g, dur) / g.beats)), T = b => timeAt(g, b * g.beats), F = [];
+  for (let b = 0; b < n; b++) { const h = []; for (const [a, z] of [[b, b + .5], [b + .5, b + 1]]) { const v = new Float32Array(12); for (const c of chords) { const w = Math.min(c.t + c.d, T(z)) - Math.max(c.t, T(a)); if (w > 0) { v[c.root] += w; for (const i of chordNotes(c)) v[mod(c.root + i)] += w; } } h.push(v); } F.push({ h, e: loud(T(b), T(b + 1)) }); }
+  const cs = (a, b) => { let x = 0, y = 1e-9, z = 1e-9; for (let i = 0; i < 12; i++) { x += a[i] * b[i]; y += a[i] ** 2; z += b[i] ** 2; } return x / Math.sqrt(y * z); }, bar = (a, b) => { const c = (cs(F[a].h[0], F[b].h[0]) + cs(F[a].h[1], F[b].h[1])) / 2; return c > .93 ? 1 : c > .8 ? .5 : 0; };
+  const sim = (a, b, u) => { let s = 0, k = 0, d = 0; for (let i = 0; i < u && a + i < n && b + i < n; i++) { s += bar(a + i, b + i); d += F[b + i].e - F[a + i].e; k++; } return k ? [s / k, Math.abs(d / k)] : [0, 0]; }, same = (a, b, u) => { const [s, d] = sim(a, b, u); return s >= .5 && d < 5; };
+  if (n < 6) return [{ a: 0, b: n, k: 0 }]; let best = null;
+  for (const o of [0, 2]) { const st = []; if (o) st.push(0); for (let b = o; b < n; b += 4) st.push(b); if (st.length > 1 && n - st[st.length - 1] < 2) st.pop(); const full = st.filter(b => b >= o && b + 4 <= n); let v = 0, j = 0; full.forEach((b, i) => { if (i) v += Math.max(...full.slice(0, i).map(a => sim(a, b, 4)[0])) ** 3; }); v /= Math.max(1, full.length - 1); let je = 0, oe = 0, jn = 0, on = 0; for (let b = 1; b < n; b++) { const q = Math.abs(F[b].e - F[b - 1].e); if (st.includes(b)) { je += q; jn++; } else { oe += q; on++; } } v += .06 * Math.min(3, je / Math.max(1, jn) - oe / Math.max(1, on)) - (o ? .08 : 0); if (!best || v > best.v) best = { v, st }; }
+  const seg = []; best.st.forEach((a, i) => { const b = best.st[i + 1] ?? n, p = seg[seg.length - 1]; if (p && p.ll > 2 && b - a >= 2 && same(p.la, a, Math.min(4, b - a))) { p.b = b; p.la = a; p.ll = b - a; return; } const m = seg.find(q => b - a >= 2 && q.b - q.a >= 4 && same(q.a, a, Math.min(4, b - a))); seg.push({ a, b, la: a, ll: b - a, k: m ? m.k : seg.length ? Math.max(...seg.map(q => q.k)) + 1 : 0 }); });
+  return seg.map(({ a, b, k }) => ({ a, b, k, e: F.slice(a, b).reduce((x, f) => x + f.e, 0) / (b - a) }));
+}
+function nameSections(seg) {
+  const ks = [...new Set(seg.map(s => s.k))], count = k => seg.filter(s => s.k === k).length, lvl = k => { const q = seg.filter(s => s.k === k); return q.reduce((a, s) => a + s.e, 0) / q.length; }, name = {}; if (ks.length < 2) return seg.map(() => 'Whole idea');
+  const f = seg[0], intro = ks.length > 2 && count(f.k) === 1 && f.b - f.a <= 4 ? f.k : null, verse = ks.find(k => k !== intro), rest = ks.filter(k => k !== intro && k !== verse); if (intro != null) name[intro] = 'Intro'; name[verse] = 'Verse';
+  const ch = rest.slice().sort((a, b) => lvl(b) + 2 * count(b) - lvl(a) - 2 * count(a))[0]; name[ch] = 'Chorus'; const l = seg[seg.length - 1]; for (const k of rest) if (k !== ch) name[k] = k === l.k && count(k) === 1 ? 'Outro' : Object.values(name).includes('Bridge') ? 'Part ' + String.fromCharCode(65 + k) : 'Bridge';
+  return seg.map(s => name[s.k]);
+}
+
+// ---- the key: its chords, and where a progression tends to go next ----
+const DEG = { maj: [[0,'','I'],[2,'m','ii'],[4,'m','iii'],[5,'','IV'],[7,'','V'],[9,'m','vi'],[11,'dim','vii°']], min: [[0,'m','i'],[2,'dim','ii°'],[3,'','III'],[5,'m','iv'],[7,'m','v'],[7,'','V'],[8,'','VI'],[10,'','VII']] };
+const GO = { maj: { I: 'IV.9 vi.85 V.8 ii.5 iii.45', ii: 'V1 IV.5 vi.4 I.4', iii: 'vi.9 IV.9 ii.4', IV: 'V.95 I.9 ii.5 vi.5', V: 'I1 vi.8 IV.7 iii.2', vi: 'IV1 V.7 ii.6 I.5 iii.4', 'vii°': 'I1 iii.5 vi.4' }, min: { i: 'VI.9 VII.9 iv.8 III.6 v.5', 'ii°': 'V1 i.6 v.5', III: 'VII.8 VI.8 iv.6 i.5', iv: 'i.8 V.8 VII.7 VI.5', v: 'VI.8 i.8 iv.5', V: 'i1 VI.7 iv.3', VI: 'VII1 III.7 i.7 iv.5', VII: 'i1 III.7 VI.7' } };
+const WHY = { I: 'comes home', i: 'comes home', V: 'builds, wants to go home', v: 'a softer pull home', IV: 'opens it up', iv: 'sinks a little', vi: 'turns it wistful', ii: 'a gentle lift', iii: 'soft and in between', III: 'brightens it', VI: 'big and wide', VII: 'pushes forward', 'vii°': 'tense', 'ii°': 'tense' };
+const SPICE = { maj: [[5,'m','bittersweet, outside the key'],[10,'','a rockier step, outside the key'],[4,'','dramatic, leads to the minor'],[8,'','cinematic, outside the key']], min: [[5,'','a brighter lift, outside the key'],[1,'','dark and heavy, outside the key'],[0,'','ends it bright, outside the key']] };
+const fam = q => /^(m(?!aj)|min)/.test(q) ? 'm' : /dim|m7b5/.test(q) ? 'dim' : '';
+function keyChords(key, used) { return DEG[key.minor ? 'min' : 'maj'].map(([o, q, rn]) => { const root = mod(key.root + o); return { root, q, rn, used: used.some(c => c.root === root && (fam(c.q) === q || /^(5|sus)/.test(c.q))) }; }); }
+function nextChords(key, used, from) {
+  const md = key.minor ? 'min' : 'maj', ks = keyChords(key, used), f = from && (ks.find(c => c.root === from.root && c.q === fam(from.q)) || ks.find(c => c.root === from.root)), go = (GO[md][f?.rn] || (key.minor ? 'i1 VII.8 VI.7' : 'I1 IV.8 V.7')).split(' ').map(s => { const m = /^([iv°]+|[IV]+)(.*)$/.exec(s); return [m[1], +m[2]]; });
+  const top = go.map(([rn, w]) => ({ c: ks.find(c => c.rn === rn), w })).filter(x => x.c).map(x => ({ ...x.c, w: x.w + (x.c.used ? 0 : .12) })).sort((a, b) => b.w - a.w).slice(0, 3).map(c => ({ root: c.root, q: c.q, rn: c.rn, why: WHY[c.rn], fresh: !c.used }));
+  const sp = SPICE[md].map(([o, q, why]) => ({ root: mod(key.root + o), q, why, fresh: true })).filter(c => !used.some(u => u.root === c.root && fam(u.q) === c.q) && !(from && from.root === c.root)); const pick = f?.rn === 'IV' ? 0 : f?.rn === 'I' && md === 'maj' ? 1 : f?.rn === 'V' && md === 'maj' ? 3 : 0; if (sp.length) top.push(sp[pick % sp.length]); return top;
+}
 // "F#m7/C#" -> chord parts, or null
 function parseChord(s) {
   const m = /^\s*([A-Ga-g])([#b♯♭]?)([^/\s]*)(?:\/([A-Ga-g])([#b♯♭]?))?\s*$/.exec(s); if (!m) return null;
   const pc = (l, a) => mod(SH.indexOf(l.toUpperCase()) + (/[#♯]/.test(a) ? 1 : /[b♭]/.test(a) ? -1 : 0));
   return { root: pc(m[1], m[2] || ''), q: m[3] || '', bass: m[4] ? pc(m[4], m[5] || '') : null };
 }
-root.Riff = { chordNotes, shape, tab, tabText, tabLines, spots, findGrid, beatAt, timeAt, division, snap, midiFile, TUNINGS, matchTuning, pitch, chords, chordName, keyName, noteName, parseChord, toMidi, hz };
+const chordsIn = (d, sr, o, rest) => chords(d, sr, rest, o || {});
+const keyOf = cs => { if (!cs.length) return null; const v = new Array(12).fill(0); for (const c of cs) for (const [i, k] of chordNotes(c).entries()) v[mod(c.root + k)] += c.d * (i ? .7 : 1); return findKey(v); };
+root.Riff = { chordsIn, keyOf, capoIdeas, unbleed, cleanUp, findSections, nameSections, keyChords, nextChords, chordNotes, shape, tab, tabText, tabLines, spots, findGrid, beatAt, timeAt, division, snap, midiFile, TUNINGS, matchTuning, pitch, chords, chordName, keyName, noteName, parseChord, toMidi, hz };
 })(typeof window === 'undefined' ? globalThis : window);
