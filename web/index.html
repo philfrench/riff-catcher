@@ -56,7 +56,10 @@ a{color:var(--go)}
 .lane{height:84px;position:relative}
 .lane canvas{position:absolute;inset:0;height:100%;width:100%}
 .lane span{position:sticky;left:16px;display:inline-block;font-size:14px;font-weight:500}
-#ph{position:absolute;top:56px;bottom:0;width:2px;border-radius:1px;background:var(--rec);left:0;pointer-events:none}
+#ph{position:absolute;top:0;bottom:0;width:2px;border-radius:1px;background:var(--rec);left:0;pointer-events:none}
+#ph i{position:absolute;bottom:3px;left:-10px;width:22px;height:22px;border-radius:50%;background:var(--rec);box-shadow:0 0 0 4px #e8584f40}
+#rule{height:38px;position:relative;touch-action:none;cursor:ew-resize;border-top:1px solid var(--line)}#rule span{position:absolute;top:10px;font-size:13px;color:var(--dim);pointer-events:none;padding-left:5px}
+#ov{position:relative;height:46px;touch-action:none;cursor:ew-resize;border-top:1px solid var(--line);background:#1b1d1f}#ov canvas{position:absolute;inset:0;width:100%;height:100%}#ovw{position:absolute;top:2px;bottom:2px;border:1.5px solid #6a6f75;border-radius:8px;pointer-events:none}#ovp{position:absolute;top:0;bottom:0;width:2px;background:var(--rec);pointer-events:none}
 .pin{position:absolute;top:56px;bottom:0;border-left:1.5px dashed var(--dim);pointer-events:none}
 #clock{text-align:center;font-size:52px;font-weight:300;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.01em;margin-top:4px}
 #tp{display:grid;grid-template-columns:1fr 1fr 92px 1fr 1fr;align-items:center;justify-items:center}
@@ -74,8 +77,8 @@ a{color:var(--go)}
 #bCatchSw i{width:9px;height:9px;border-radius:50%;background:#5a5e63}#bCatchSw[aria-pressed=true]{color:var(--go)}#bCatchSw[aria-pressed=true] i{background:var(--go)}
 #bCatch{min-height:54px;border-radius:27px;font-size:17px}
 #passes{display:flex;gap:8px;overflow-x:auto;align-items:center;color:var(--dim);font-size:15px;scrollbar-width:none}#passes button{flex:none;min-width:44px;padding:0 12px}#passes .on{background:var(--l);color:#17181a}
-#sec{height:36px;position:relative}#sec button{position:absolute;top:6px;height:28px;min-height:0;padding:0 0 0 10px;border-radius:8px;background:#2b3b52;color:#cfe0f7;font-size:14px;font-weight:600;text-align:left;overflow:hidden;white-space:nowrap}#sec button.on{background:#9cc3f5;color:#101a26}
-#selbar{background:#202a37;border-radius:22px;padding:4px 4px 4px 16px}#selbar button{background:#33445b}
+#sec{height:36px;position:relative}#sec button{position:absolute;top:6px;height:28px;min-height:0;padding:0 0 0 10px;border-radius:8px;background:#2b3b52;color:#cfe0f7;font-size:14px;font-weight:600;text-align:left;overflow:hidden;white-space:nowrap}#sec button.here{background:#48668f;color:#fff}#sec button.on{background:#9cc3f5;color:#101a26}
+#selbar{background:#202a37;border-radius:22px;padding:4px 4px 4px 16px}#selbar button{background:#33445b}#selbar button[aria-pressed=true]{background:#9cc3f5;color:#101a26}
 #capoL button{display:block;width:100%;text-align:left;border-radius:14px;margin-top:8px;padding:10px 14px;height:auto}#capoL button b{font-weight:600}#capoL button small{display:block}#capoL .on{box-shadow:inset 0 0 0 2px var(--go)}
 #kAll{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}#kAll button{padding:6px 0;border-radius:12px;line-height:1.15;height:54px}#kAll small{display:block;font-weight:400}#kAll .on{background:var(--go);color:#0f1f18}#kAll .on small{color:#1d4434}#kAll .from{box-shadow:0 0 0 2px var(--ink)}
 #kNext{display:flex;gap:10px;overflow-x:auto;margin:0 -16px;padding:0 16px;scrollbar-width:none}#kNext .shape{background:var(--soft);height:auto;width:132px;padding:12px 10px 10px;line-height:1.2;white-space:normal}#kNext .shape small{display:block;font-weight:400;min-height:36px;line-height:1.25}#kNext .shape svg{margin:4px auto}
@@ -93,13 +96,13 @@ input[type=range]{padding:0;accent-color:var(--go);background:none;flex:1}
  <div class="row"><input id="name" class="g" aria-label="Idea name" maxlength="80"><button id="bNew">New</button></div>
  <div class="seg" id="sib" role="group" aria-label="Version" hidden><button data-k="0">As played</button><button data-k="1">Cleaned up</button></div>
  <div id="chips"><button id="bTun"></button><button id="bTempo"></button><div id="facts"></div><button id="bCatchSw" aria-pressed="false"></button></div>
- <div id="deck"><div id="scroll"><div id="tl"><div id="sec" hidden></div><div id="ch"></div><div class="lane" id="lane0"><canvas></canvas><span></span></div><div class="lane" id="lane1"><canvas></canvas><span></span></div><div id="pins"></div><div id="ph"></div></div></div></div>
+ <div id="deck"><div id="scroll"><div id="tl"><div id="sec" hidden></div><div id="ch"></div><div class="lane" id="lane0"><canvas></canvas><span></span></div><div class="lane" id="lane1"><canvas></canvas><span></span></div><div id="rule" aria-hidden="true"></div><div id="pins"></div><div id="ph"><i></i></div></div></div><div id="ov" role="slider" tabindex="0" aria-label="Move through the whole idea" hidden><canvas></canvas><i id="ovw"></i><b id="ovp"></b></div></div>
  <div class="seg" id="arm" role="group" aria-label="Which layer to record"><button data-i="0"></button><button data-i="1"></button></div>
  <div id="clock">0:00.0</div>
  <div id="tp"><button id="bStart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M19 5.5v13L9 12z"/></svg>Start</button><button id="bPlay"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="pIcon" d="M7 4.5v15L19.5 12z"/></svg><span>Play</span></button><button id="bRec" aria-label="Record"></button><button id="bLoop" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a6 6 0 0 1 6-6h9M16 3l3 3-3 3M20 12a6 6 0 0 1-6 6H5M8 21l-3-3 3-3"/></svg>Loop</button><button id="bMark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 4h11v16L12 15.8 6.5 20z"/></svg>Mark</button></div>
  <div id="lev" aria-hidden="true"><i></i></div>
  <div id="msg" role="status"></div>
- <div id="selbar" class="row" hidden><span id="selT" class="g"></span><button id="selEd">Edit</button><button id="selOff">Whole idea</button></div>
+ <div id="selbar" class="row" hidden><span id="selT" class="g"></span><button id="selLoop">Loop it</button><button id="selEd">Edit</button></div>
  <div class="seg" id="hearS" style="grid-template-columns:1fr 1fr 1fr" role="group" aria-label="What to play" hidden><button data-k="-1">Both</button><button data-k="0" id="hR">Rhythm only</button><button data-k="1">Lead only</button></div>
  <button id="bCatch" class="go" hidden>Catch that</button>
  <div id="passes" role="group" aria-label="Pick a pass" hidden></div>
@@ -252,7 +255,7 @@ function shiftAll(x, dx) { if (!dx) return; if (x === idea) stop(); x.tl = (x.tl
 const evOf = l => (l?.tab || []).filter(e => e.t > -.06 && e.t < len(l) + .02), chOf = x => { const d = Math.max(...x.layers.map(len)); return x.chords.filter(c => c.t + c.d > .12 && c.t < d); };
 const gridOf = x => x.grid || (x.clicked ? { bpm: x.bpm, beats: x.beats, map: null, fixed: true } : null), divOf = x => { const g = gridOf(x); return x.snap || (g ? R.division(x.layers.map(evOf), g) : 4); }, barOf = (g, t) => Math.max(1, Math.floor((R.beatAt(g, t) + .15) / g.beats) + 1);
 const region = () => sel ? { a: Math.max(0, sel.t), n: Math.min(sel.d + Math.min(0, sel.t), dur() - Math.max(0, sel.t) + .05) } : { a: 0, n: loopLen(idea) };
-const vol = (l, i, all) => l.mute || (!all && solo >= 0 && solo !== i && idea.layers[solo]) ? 0 : l.vol * l.gain;
+const vol = (l, i, all) => (l.mute && (all || solo !== i)) || (!all && solo >= 0 && solo !== i && idea.layers[solo]) ? 0 : l.vol * l.gain;
 const loopLen = x => { const d = len(x.layers[0]) || Math.max(...x.layers.map(len)), g = gridOf(x); return g ? R.timeAt(g, Math.max(1, Math.round(R.beatAt(g, d) / g.beats)) * g.beats) : d; };
 
 /* ---------- the listening code runs in a worker, so the screen stays smooth ---------- */
@@ -300,7 +303,7 @@ function sources(t0, from, skip = -1, lp = 0, a = 0) {
 }
 const setGains = () => (rec?.src || playing?.src || []).forEach(({ g, i }) => { const l = idea.layers[i]; if (l) g.gain.value = vol(l, i, !!rec); });
 async function play(from = pos, click = false) {
-  if (rec || !dur()) return; await audio(); stop(); metOff(); const { a, n } = region(), lp = (loop || sel) && !click ? n : 0; if (lp ? from < a || from >= a + n - .05 : from >= dur() - .05) from = lp ? a : 0;
+  if (rec || !dur()) return; await audio(); stop(); metOff(); follow = true; const { a, n } = region(), lp = (loop || sel) && !click ? n : 0; if (lp ? from < a || from >= a + n - .05 : from >= dur() - .05) from = lp ? a : 0;
   const t0 = ac.currentTime + .06, g = click && gridOf(idea); playing = { t0, from, lp, a: lp ? a : 0, g, nb: g ? Math.ceil(R.beatAt(g, from) - .01) : 0, ck: [], src: sources(t0, from, -1, lp, lp ? a : 0) }; playUI(true); tick();
 }
 function stop() { if (!playing) return; playing.src.forEach(x => { try { x.s.stop(); } catch {} }); playing.ck.forEach(o => { try { o.stop(); } catch {} }); pos = Math.min(dur(), Math.max(0, now())); playing = null; playUI(false); }
@@ -460,7 +463,8 @@ function draw() {
   $('tl').style.width = Math.max(w, d * pps) + 'px';
   if (document.activeElement !== $('name')) $('name').value = idea.name; if (document.activeElement !== $('notes')) $('notes').value = idea.notes;
   const tr = shapes();
-  { const q = (idea.secs || []).filter(s => s.t + s.d > .1 && s.t < d); $('sec').hidden = q.length < 2; $('sec').replaceChildren(...q.map(s => { const b = el('button', { textContent: s.n, className: s === sel ? 'on' : '', ariaLabel: `${s.n}, loop it`, onclick: () => pickSec(s === sel ? null : s) }), a = Math.max(0, s.t); b.style.left = a * pps + 1 + 'px'; b.style.width = Math.max(14, (Math.min(d, s.t + s.d) - a) * pps - 2) + 'px'; return b; })); document.querySelector('#ph').style.top = ''; }
+  { const q = (idea.secs || []).filter(s => s.t + s.d > .1 && s.t < d); $('sec').hidden = q.length < 2; $('sec').replaceChildren(...q.map(s => { const b = el('button', { textContent: s.n, className: s === sel ? 'on' : '', ariaLabel: `Go to ${s.n}`, onclick: () => goSec(s) }), a = Math.max(0, s.t); b.style.left = a * pps + 1 + 'px'; b.style.width = Math.max(14, (Math.min(d, s.t + s.d) - a) * pps - 2) + 'px'; b.sec = s; return b; })); }
+  ruler(d);
   const cs = chOf(idea); $('ch').replaceChildren(...(cs.length ? cs.map(c => { const b = el('button', { textContent: R.chordName(c, idea.key), onclick: () => editChord(c) }), a = Math.max(0, c.t), z = Math.min(d || 1e9, c.t + c.d); b.style.left = a * pps + 1 + 'px'; b.style.width = Math.max(16, (z - a) * pps - 2) + 'px'; if (tr) b.append(el('i', { textContent: R.chordName(c, null, -tr) + ' shape' })); return b; }) : [el('span', { textContent: idea.layers[0] ? busyTab ? 'Listening…' : 'No clear chords' : 'Chords appear here' })]));
   [0, 1].forEach(i => { const l = idea.layers[i], s = $('lane' + i).lastElementChild; s.replaceChildren(idea.song && !i ? 'Song' : L[i], ' ', el('small', { textContent: l || rec?.i === i ? '' : i ? sel ? `records over ${sel.n}, round and round` : loop && idea.layers[0] ? 'the rhythm will loop under you' : 'goes on top, speaker is fine' : 'record this first' })); wave(i); });
   $('pins').replaceChildren(...idea.marks.filter(m => m >= 0 && m <= d).map(m => { const p = el('div', { className: 'pin' }); p.style.left = m * pps + 'px'; return p; }));
@@ -491,9 +495,33 @@ function mixer() {
     ...(a.length ? [el('div', { id: 'tools' }, ...[gridOf(idea) && ['Clean up timing', cleanOpen], ['Trim the ends', trimOpen], gridOf(idea) && ['Bars and tempo', () => { barsUI(); $('dBars').showModal(); }], gridOf(idea) && ['Sections', () => { if (!idea.secs?.length) findSecs(idea); const t = now(); secOpen(sel || idea.secs.find(s => t >= s.t && t < s.t + s.d) || idea.secs[0]); }], ['Line up, mic', () => { listMics(); $('cAuto').checked = ls('auto') !== false; $('syncT').textContent = ls('lat') == null ? 'Not measured yet, using a guess.' : `Set to ${ls('lat')} ms.`; $('dSync').showModal(); }]].filter(Boolean).map(([t, f]) => el('button', { textContent: t, onclick: f })))] : []));
 }
 function nudge(s) { const l = idea.layers[1]; l.sh += s; if (l.pl) l.b0 += s; l.tab?.forEach(e => e.t -= s); l.tabs = {}; l.rev = Date.now(); touch(); say(`Lead moved 10 ms ${s > 0 ? 'earlier' : 'later'}.`); if (playing) { const p = now(); play(p); } }
+let follow = true;
 function head() { const t = now(), x = t * pps; $('ph').style.left = x + 'px'; $('ph').hidden = !rec && !dur(); $('clock').textContent = rec && ac.currentTime < rec.t0 ? String(Math.max(1, Math.ceil((rec.t0 - ac.currentTime) / rec.bt))) : fmt(t);
   document.querySelectorAll('.shape').forEach(s => { const on = (playing || rec) && chOf(idea).some(c => t >= c.t && t < c.t + c.d && R.chordName(c, idea.key) === s.dataset.n); if (on && !s.classList.contains('now')) $('shapes').scrollTo({ left: s.offsetLeft - 60, behavior: 'smooth' }); s.classList.toggle('now', !!on); });
- const cs = chOf(idea); [...$('ch').querySelectorAll('button')].forEach((b, i) => { const c = cs[i]; b.classList.toggle('now', !!c && (playing || rec) && t >= c.t && t < c.t + c.d); }); const s = $('scroll'); if ((playing || rec) && (x < s.scrollLeft || x > s.scrollLeft + s.clientWidth * .8)) s.scrollLeft = x - 30; }
+ const cs = chOf(idea); [...$('ch').querySelectorAll('button')].forEach((b, i) => { const c = cs[i]; b.classList.toggle('now', !!c && (playing || rec) && t >= c.t && t < c.t + c.d); }); const s = $('scroll'); if (x >= s.scrollLeft && x <= s.scrollLeft + s.clientWidth) follow = follow || !s.held; if (follow && (playing || rec) && (x < s.scrollLeft || x > s.scrollLeft + s.clientWidth * .8)) s.scrollLeft = x - 30;  secBar(); ovHead(t); }
+// bar numbers under the waveforms. Drag along them, or the strip below, to move through the idea
+function ruler(d) {
+  const g = gridOf(idea), q = []; if (g && d) { const bw = R.timeAt(g, g.beats) * pps, st = [1, 2, 4, 8, 16].find(n => n * bw > 46) || 32; for (let b = 0, t; (t = R.timeAt(g, b * g.beats)) < d && b < 600; b += st) q.push([t, b + 1]); } else for (let t = 0; t < d; t += 5) q.push([t, fmt(t).replace(/\..*/, '')]);
+  $('rule').replaceChildren(...q.map(([t, n]) => { const s = el('span', { textContent: n }); s.style.left = t * pps + 'px'; return s; })); $('rule').hidden = !d;
+  const sc = $('scroll'), o = $('ov'), w = sc.clientWidth; o.hidden = !!rec || !d || d * pps < w * 1.25; if (o.hidden) return;
+  const c = o.firstElementChild, z = devicePixelRatio || 1, x = c.getContext('2d'); c.width = w * z; c.height = 46 * z; x.scale(z, z); for (const s of idea.secs || []) { x.fillStyle = s === sel ? '#9cc3f555' : (idea.secs.indexOf(s) % 2 ? '#3a547a40' : '#2b3b5266'); if (idea.secs.length > 1) x.fillRect(Math.max(0, s.t) / d * w, 0, s.d / d * w - 1, 46); }
+  idea.layers.forEach((l, i) => { if (!l) return; const p = vc(l).pk; x.fillStyle = i ? '#dfe2e6' : '#6fd3a4'; x.globalAlpha = vol(l, i) ? i ? .55 : .8 : .15; for (let k = 0; k < w; k += 3) { let v = 0; for (let j = Math.floor(k / w * d * 100), e = Math.floor((k + 3) / w * d * 100); j < e && j < p.length; j++) v = Math.max(v, p[j]); v = v * l.gain * 24; if (v > .4) x.fillRect(k, 23 - v, 2, v * 2); } });
+  ovWin();
+}
+const ovWin = () => { const s = $('scroll'), w = s.clientWidth, a = $('tl').clientWidth || 1; $('ovw').style.left = s.scrollLeft / a * 100 + '%'; $('ovw').style.width = w / a * 100 + '%'; };
+const ovHead = t => { const d = dur(); if ($('ov').hidden || !d) return; $('ovp').style.left = Math.min(100, t / d * 100) + '%'; $('ov').ariaValueNow = Math.round(t); $('ov').ariaValueMax = Math.round(d); $('ov').ariaValueText = fmt(t); };
+$('scroll').addEventListener('scroll', ovWin, { passive: true }); $('scroll').addEventListener('pointerdown', () => { $('scroll').held = true; follow = false; }); for (const e of ['pointerup', 'pointercancel']) addEventListener(e, () => setTimeout(() => $('scroll').held = false, 1200));
+// move the playhead. Dragging out of a looped section stops looping it
+function seek(t) { t = Math.max(0, Math.min(dur() - .02, t)); if (sel && (t < sel.t - .01 || t > sel.t + sel.d)) { sel = null; draw(); } pos = t; head(); }
+function dragger(box, at, whole) {
+  let was = null, last = 0, roll = 0; const go = () => { const s = $('scroll'); seek(at(last)); const x = pos * pps; if (whole) s.scrollLeft = x - s.clientWidth / 2; };
+  box.onpointerdown = e => { if (rec || !dur()) return; e.stopPropagation(); box.setPointerCapture(e.pointerId); was = !!playing; stop(); last = e.clientX; go(); if (!whole) roll = setInterval(() => { const s = $('scroll'), r = s.getBoundingClientRect(), k = last > r.right - 44 ? 9 : last < r.left + 44 ? -9 : 0; if (k) { s.scrollLeft += k; go(); } }, 30); };
+  box.onpointermove = e => { if (was === null) return; last = e.clientX; go(); };
+  box.onpointerup = box.onpointercancel = () => { if (was === null) return; clearInterval(roll); follow = true; if (was) play(pos); was = null; };
+}
+dragger($('rule'), x => (x - $('tl').getBoundingClientRect().left) / pps, false);
+dragger($('ov'), x => { const r = $('ov').getBoundingClientRect(); return (x - r.left) / r.width * dur(); }, true);
+$('ov').onkeydown = e => { const k = { ArrowLeft: -2, ArrowRight: 2 }[e.key]; if (!k || rec) return; e.preventDefault(); const was = !!playing, t = now(); stop(); seek(t + k); const s = $('scroll'); s.scrollLeft = pos * pps - s.clientWidth / 2; if (was) play(pos); };
 let raf; function tick() {
   cancelAnimationFrame(raf); if (!rec && !playing) return head();
   if (rec) { const t = now(), e = el0();
@@ -530,7 +558,10 @@ function findSecs(x) {
 }
 const secBars = s => { const g = gridOf(idea), a = Math.round(R.beatAt(g, s.t) / g.beats) + 1, b = Math.max(a, Math.round(R.beatAt(g, s.t + s.d) / g.beats)); return [a, b]; };
 // loop a section in whole bars, even the last one with its ring-out
-function pickSec(s) { stop(); sel = s; if (s) { const g = gridOf(idea), [a, b] = secBars(s); sel = s; s.d = idea.secs.indexOf(s) === idea.secs.length - 1 ? R.timeAt(g, b * g.beats) - s.t : s.d; draw(); $('scroll').scrollLeft = Math.max(0, s.t * pps - 20); play(Math.max(0, s.t)); } else draw(); }
+// tapping a section goes there; Loop it keeps going round
+const secAt = t => (idea.secs || []).filter(s => s.t + s.d > .1 && s.t < dur()).find((s, i, a) => t < s.t + s.d - .01 || i === a.length - 1);
+function goSec(s) { if (rec) return; if (sel) return loopSec(s); play(Math.max(0, s.t)); $('scroll').scrollLeft = Math.max(0, s.t * pps - 20); }
+function loopSec(s) { const was = playing ? now() : pos; stop(); sel = s; if (s) { const g = gridOf(idea), b = secBars(s)[1]; if (s === idea.secs[idea.secs.length - 1]) s.d = R.timeAt(g, b * g.beats) - s.t; draw(); $('scroll').scrollLeft = Math.max(0, s.t * pps - 20); play(was > s.t && was < s.t + s.d - .3 ? was : Math.max(0, s.t)); } else { draw(); play(was); } }
 function secOpen(s) { const q = idea.secs, k = q.indexOf(s); tz = { s }; const [a, b] = secBars(s); $('xName').value = s.n; $('xT').textContent = `Bar${a === b ? ' ' + a : `s ${a} to ${b}`}`; $('xEarly').disabled = $('xLate').disabled = $('xJoin').disabled = !k; $('xSplit').disabled = b <= a; $('xChips').replaceChildren(...['Intro', 'Verse', 'Pre-chorus', 'Chorus', 'Bridge', 'Solo', 'Outro'].map(n => el('button', { textContent: n, className: n === s.n ? 'on' : '', onclick: () => { s.n = n; secDone(s); } }))); if (!$('dSec').open) $('dSec').showModal(); }
 const secDone = s => { idea.secsEd = true; if (sel && !idea.secs.includes(sel)) { stop(); sel = null; } touch(); secOpen(s); };
 $('xName').oninput = e => { tz.s.n = e.target.value || 'Section'; idea.secsEd = true; touch(); };
@@ -539,7 +570,7 @@ $('xEarly').onclick = () => secMove(-1); $('xLate').onclick = () => secMove(1);
 $('xJoin').onclick = () => { const q = idea.secs, k = q.indexOf(tz.s), p = q[k - 1]; p.d = tz.s.t + tz.s.d - p.t; idea.secs = q.filter(s => s !== tz.s); secDone(p); };
 $('xSplit').onclick = () => { const g = gridOf(idea), s = tz.s, [a, b] = secBars(s), t = R.timeAt(g, (a - 1 + Math.ceil((b - a + 1) / 2)) * g.beats), n = { t, d: s.t + s.d - t, n: 'New part' }; stop(); s.d = t - s.t; idea.secs.splice(idea.secs.indexOf(s) + 1, 0, n); secDone(n); };
 $('xFind').onclick = () => { findSecs(idea); touch(); $('dSec').close(); say(idea.secs.length > 1 ? `Found ${idea.secs.length} sections.` : 'It sounds like one section all the way through.'); };
-$('selEd').onclick = () => secOpen(sel); $('selOff').onclick = () => pickSec(null);
+$('selEd').onclick = () => { stop(); secOpen(sel || secAt(now())); }; $('selLoop').onclick = () => loopSec(sel ? null : secAt(now()));
 
 /* ---------- clean up timing: makes a second version, the original stays ---------- */
 let tight = 1; const cSeg = () => document.querySelectorAll('#cTight button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.k === tight)); $('cTight').onclick = e => { if (e.target.dataset.k) { tight = +e.target.dataset.k; cSeg(); } };
@@ -555,8 +586,10 @@ $('cGo').onclick = async () => {
 };
 $('sib').onclick = async e => { const k = e.target.dataset.k; if (k == null || rec) return; const want = +k ? idea.cleanId : idea.cleanOf; if (!want) return; const was = playing ? 1 : 0, bar = gridOf(idea) ? R.beatAt(gridOf(idea), now()) : 0; stop(); await flushMeta(); const me = idea; if (!await load(want)) { if (+k) me.cleanId = null; else me.cleanOf = null; touch(); return say("That version isn't on this phone any more."); } if (was) play(Math.max(0, R.timeAt(gridOf(idea), bar))); };
 function extraUI() {
-  $('sib').hidden = !(idea.cleanOf || idea.cleanId) || !!rec; document.querySelectorAll('#sib button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.k === +!!idea.cleanOf)); const two = idea.layers[0] && idea.layers[1]; if (!two) solo = -1; $('hR').textContent = idea.song ? 'Song only' : 'Rhythm only'; $('hearS').hidden = !two || !!rec; document.querySelectorAll('#hearS button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.k === solo)); $('selbar').hidden = !sel || !!rec; if (sel) { const [a, b] = secBars(sel); $('selT').textContent = `Looping ${sel.n}, bar${a === b ? ' ' + a : `s ${a} to ${b}`}`; } capoUI(); }
-$('hearS').onclick = e => { const k = e.target.dataset.k; if (k == null) return; solo = +k; setGains(); draw(); };
+  $('sib').hidden = !(idea.cleanOf || idea.cleanId) || !!rec; document.querySelectorAll('#sib button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.k === +!!idea.cleanOf)); const two = idea.layers[0] && idea.layers[1]; if (!two) solo = -1; $('hR').textContent = idea.song ? 'Song only' : 'Rhythm only'; $('hearS').hidden = !two || !!rec; document.querySelectorAll('#hearS button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.k === solo)); secBar(true); capoUI(); }
+let secShown; function secBar(force) { const many = (idea.secs || []).filter(s => s.t + s.d > .1 && s.t < dur()).length > 1, s = many && !rec ? sel || secAt(now()) : null; if (!force && s === secShown) return; secShown = s; $('selbar').hidden = !s; $('sec').querySelectorAll('button').forEach(b => b.classList.toggle('here', b.sec === s)); if (!s) return; const [a, b] = secBars(s); $('selT').textContent = `${sel ? 'Looping ' : ''}${s.n}, bar${a === b ? ' ' + a : `s ${a} to ${b}`}`; $('selLoop').textContent = sel ? 'Looping' : 'Loop it'; $('selLoop').setAttribute('aria-pressed', !!sel); }
+const both2 = () => { solo = -1; setGains(); draw(); say(''); }, alone = () => { say(`${idea.song && !solo ? 'Song' : L[solo]} on its own`); $('msg').append(el('button', { textContent: 'Play both', onclick: both2, style: 'margin-left:12px' })); };
+$('hearS').onclick = e => { const k = e.target.dataset.k; if (k == null) return; if (+k < 0) return both2(); solo = +k; setGains(); draw(); alone(); };
 $('tabWB').onclick = () => view('Tuner');
 
 /* ---------- capo ideas for a song ---------- */
@@ -757,7 +790,10 @@ view('Record'); $('bRec').onclick = record; $('bSave').onclick = () => save(); $
 $('bLoop').onclick = () => { loop = !loop; $('bLoop').className = loop ? 'on' : ''; $('bLoop').setAttribute('aria-pressed', loop); if (playing) play(now()); else draw(); if (loop && idea.layers[0]) say('Looping. Record a lead and the rhythm goes round under you.'); }; $('bMidi').onclick = () => { if (!saving) share(idea, '.mid'); }; $('dBars').onclose = stop;
 $('bMark').onclick = () => { const t = now(), near = !rec && !playing && idea.marks.findIndex(m => Math.abs(m - t) < .3); if (near !== false && near >= 0) idea.marks.splice(near, 1); else idea.marks.push(t); idea.marks.sort((a, b) => a - b); touch(); };
 $('bUndo').onclick = async () => { const u = undo; stop(); sel = null; shiftAll(idea, u.tl - (idea.tl || 0)); const cur = snapshot(u.i); idea.layers[u.i] = u.layer; if (!u.i || !idea.layers[0]) Object.assign(idea, { chords: u.chords, key: u.key, grid: u.grid, clicked: u.clicked, marks: u.marks, secs: u.secs, secsEd: u.secsEd }); undo = cur; touch(); if (u.layer && !u.layer.tab) retab(idea, u.i); await store(u.i); say('Swapped. Tap again to swap back.'); };
-$('scroll').onclick = e => { if (rec || e.target.closest('button') || !dur()) return; const t = Math.min(dur(), (e.clientX - $('tl').getBoundingClientRect().left) / pps); if (playing) play(t); else { pos = t; head(); } };
+$('scroll').onclick = e => {
+  const lane = e.target.closest('.lane'); if (rec || !lane || !dur()) return; const i = +lane.id.slice(4), t = Math.min(dur() - .05, Math.max(0, (e.clientX - $('tl').getBoundingClientRect().left) / pps)); if (!idea.layers[i]) return; const two = idea.layers[1 - i];
+  if (two && solo !== i) { solo = i; alone(); } if (sel && (t < sel.t || t > sel.t + sel.d)) sel = null; stop(); draw(); play(t);
+};
 $('name').oninput = e => { idea.name = e.target.value; idea.rev = (idea.rev || 0) + 1; keep(); }; $('name').onblur = () => { if (!idea.name.trim()) idea.name = 'Untitled idea'; draw(); }; $('notes').oninput = e => { idea.notes = e.target.value; idea.rev = (idea.rev || 0) + 1; keep(); }; $('notes').onblur = draw;
 $('bLink').onclick = async () => { if (N) return N.openSettings(); try { await navigator.clipboard.writeText(PAGE); $('bLink').textContent = 'Copied'; } catch { $('warnT').textContent = 'Open this in Chrome: ' + PAGE; } };
 document.addEventListener('visibilitychange', () => { if (document.hidden) { if (rec) finish(); if (ln) lnStop(true); if (catching && !rec) closeMic(); if (idea) flushMeta(); } else listen(); });
@@ -765,7 +801,7 @@ idea = fresh(); view('Record'); (async () => { const c = ls('cur'); try { if (c)
 if (N) {
   $('cAuto').closest('label').hidden = true;
   $('ver').hidden = false; $('verT').textContent = 'Version ' + N.version(); let asked = false;
-  window.riffBack = () => { const d = document.querySelector('dialog[open]'); if (d) { d.close(); return true; } if (rec) return true; if (sel) { pickSec(null); return true; } if (at !== 'Record') { view('Record'); return true; } return false; };
+  window.riffBack = () => { const d = document.querySelector('dialog[open]'); if (d) { d.close(); return true; } if (rec) return true; if (sel) { stop(); sel = null; draw(); return true; } if (at !== 'Record') { view('Record'); return true; } return false; };
   window.riffUpdate = (state, v) => { const show = { ready: 'A new version is ready.', loading: `Downloading, ${v}%`, allow: 'Allow installs from Riff Catcher, then come back here.', failed: "The update didn't download. Try again when you have signal." }[state]; if (show) { $('updT').textContent = show; $('upd').hidden = false; $('bUpd').hidden = state === 'loading'; } if (asked && (state === 'none' || state === 'offline')) $('verT').textContent = state === 'none' ? `Version ${N.version()} is the latest.` : "Couldn't check. Are you online?"; asked = false; };
   $('bUpd').onclick = async () => { if (rec) return say('Stop recording first.'); stop(); await flushMeta(); N.update(); }; $('bChk').onclick = () => { asked = true; $('verT').textContent = 'Checking…'; N.check(); }; N.check();
 }
